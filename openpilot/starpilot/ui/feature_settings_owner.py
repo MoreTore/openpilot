@@ -57,6 +57,7 @@ from openpilot.starpilot.speed_limits.runtime_settings import (
 )
 from openpilot.starpilot.aol.vehicle import policy_for as aol_policy_for
 from openpilot.starpilot.car.hyundai import software_cruise_settings as hyundai_software_cruise
+from openpilot.starpilot.car.mazda import interceptor_settings
 from openpilot.starpilot.car.subaru import software_cruise_settings as subaru_software_cruise
 from openpilot.starpilot.car.volkswagen.preferences import MUTE_CLUSTER_TAKEOVER, cluster_takeover_mute_supported
 from openpilot.starpilot.feature_capabilities import longitudinal_supported as feature_longitudinal_supported
@@ -858,7 +859,7 @@ class FeatureSettingsOwner:
           self.gm_tune.capability() is not None or self.gm_truck.capability() is not None or
           self.gm_ev_preset.capability() is not None or self.volt_radar.capability() is not None or
           self.panda_wake.capability() is not None or FordRearFogFeature(self).capability() is not None or
-          preap_radar_capability(self.vehicle_params()) is not None):
+          preap_radar_capability(self.vehicle_params()) is not None or interceptor_settings.available(self.vehicle_params())):
         rows.append(FeatureRow("", "Vehicle Settings", "Configure features supported by your vehicle", page=FeaturePage.VEHICLE, available=True))
       rows.append(FeatureRow("", "Driving Personalities", "Adjust Aggressive, Standard, Relaxed and Traffic profiles",
                              page=FeaturePage.PERSONALITIES, available=True))
@@ -870,6 +871,7 @@ class FeatureSettingsOwner:
     elif page == FeaturePage.VEHICLE:
       title = "Vehicle Settings"
       rows = list(self._alpha_long_rows(parked))
+      rows.extend(interceptor_settings.rows(self, parked))
       from openpilot.starpilot.longitudinal.drive_mode import capable as drive_mode_capable
       if drive_mode_capable(self.vehicle_params()):
         match_enabled, _, _ = self._value("DriveModeProfiles")
@@ -1516,6 +1518,8 @@ class FeatureSettingsOwner:
       return self._apply_toyota_sng(request)
     if key == "ToyotaEnhancedBsm":
       return self._apply_enhanced_bsm(request)
+    if key in interceptor_settings.LABELS:
+      return interceptor_settings.apply(self, request)
     if key == "ToyotaAutoHold":
       return self._apply_auto_hold(request)
     if key == PLANNER_SELECTION_KEY:

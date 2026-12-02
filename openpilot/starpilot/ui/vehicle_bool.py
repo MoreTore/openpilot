@@ -1,12 +1,13 @@
 """Confirmation text for parked vehicle preferences."""
 
+from openpilot.starpilot.car.mazda import interceptor_settings
 from openpilot.starpilot.car.volkswagen.preferences import MUTE_CLUSTER_TAKEOVER
 
 VEHICLE_BOOL_KEYS = frozenset((MUTE_CLUSTER_TAKEOVER, "AlphaLongitudinalEnabled", "SubaruAvhStartup", "SubaruStopStartOff", "SubaruSNG",
                               "SubaruRedneckCruise", "RedneckCruise", "ToyotaEnhancedBsm",
                               "GMPedalLongitudinal", "DisableOpenpilotLongitudinal", "LongPitch", "VoltSNG", "SNGHack", "GMAutoHold", "VoltOnePedalMode",
                               "TeslaCoopSteering", "TeslaAOLDisengageOnBrake", "TeslaSpeedSync",
-                              "RemoteStartBootsComma", "HKGRemoteStartBootsComma", "IgnoreIgnitionLine", "TeslaWakeOnCAN"))
+                              "RemoteStartBootsComma", "HKGRemoteStartBootsComma", "IgnoreIgnitionLine", "TeslaWakeOnCAN")) | interceptor_settings.LABELS.keys()
 
 
 def confirmation_question(request):
@@ -19,6 +20,8 @@ def confirmation_question(request):
   if request.key == "AlphaLongitudinalEnabled":
     return (f"{verb} Alpha Longitudinal after the next startup? StarPilot will request speed control instead of factory ACC. " +
             "Automatic Emergency Braking may be disabled; exact startup checks still apply.")
+  if request.key in interceptor_settings.LABELS:
+    return f"{verb} {interceptor_settings.LABELS[request.key][0]} after the next startup?"
   if request.key == MUTE_CLUSTER_TAKEOVER:
     return ("Mute the cluster takeover chime and message after the next startup?" if request.value == "On" else
             "Restore the cluster takeover chime and message after the next startup?")

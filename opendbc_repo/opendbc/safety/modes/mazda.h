@@ -17,8 +17,16 @@
 #define MAZDA_MAIN 0
 #define MAZDA_CAM  2
 
+#include "opendbc/safety/modes/mazda_interceptor.h"
+
+static bool mazda_interceptor_enabled = false;
+
 // track msgs coming from OP so that we know what CAM msgs to drop and what to forward
 static void mazda_rx_hook(const CANPacket_t *msg) {
+  if (mazda_interceptor_enabled) {
+    mazda_interceptor_rx(msg);
+    return;
+  }
   mazda_aol_rx(msg);
   if (msg_matches(msg, MAZDA_ENGINE_DATA, MAZDA_MAIN)) {
     // sample speed: scale by 0.01 to get kph
@@ -50,6 +58,10 @@ static void mazda_rx_hook(const CANPacket_t *msg) {
 }
 
 static bool mazda_tx_hook(const CANPacket_t *msg) {
+  if (mazda_interceptor_enabled) {
+    return mazda_interceptor_tx(msg);
+  }
+
   const TorqueSteeringLimits MAZDA_STEERING_LIMITS = {
     .max_torque = 800,
     .max_rate_up = 10,
@@ -86,6 +98,13 @@ static bool mazda_tx_hook(const CANPacket_t *msg) {
 }
 
 static safety_config mazda_init(uint16_t param) {
+  mazda_interceptor_enabled = param != 0U;
+  if (mazda_interceptor_enabled) {
+    mazda_aol_reset();
+    mazda_aol_enabled = false;
+    return mazda_interceptor_init(param);
+  }
+
   static CanMsg MAZDA_TX_MSGS[] = {
     {MAZDA_LKAS, 0, 8, .check_relay = true},
     {MAZDA_CRZ_BTNS, 0, 8, .check_relay = false},

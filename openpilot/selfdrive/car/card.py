@@ -186,7 +186,8 @@ class Car:
       enroll_missing_preference(self.params, cp)
       if not self.aol_replay and feature_requested(self.params, 'aol'):
         self.aol_replay = True
-        subscribed_services.extend(('aolSafetyWire', 'managerState', 'aolAxisState', 'selfdriveState'))
+        subscribed_services.extend(service for service in ('aolSafetyWire', 'managerState', 'aolAxisState', 'selfdriveState')
+                                   if service not in subscribed_services)
         self.sm = messaging.SubMaster(subscribed_services)
         self.pm.sock['aolIntentWire'] = messaging.pub_sock('aolIntentWire')
 
@@ -332,10 +333,15 @@ class Car:
     from openpilot.starpilot.car.hyundai.button_migration import migrate_lkas_default
     migrate_lkas_default(self.CP, self.params)
     self.is_metric = self.params.get_bool("IsMetric")
+    self.mazda_blend = self.CP.brand == "mazda" and self.CP.openpilotLongitudinalControl
+    if self.mazda_blend and "selfdriveState" not in subscribed_services:
+      subscribed_services.append("selfdriveState")
+      self.sm = messaging.SubMaster(subscribed_services)
     aol_policy = aol_policy_for(self.CP)
     if aol_policy.full_axis_runtime_required and not self.aol_replay:
       self.aol_replay = True
-      subscribed_services.extend(('aolSafetyWire', 'managerState', 'aolAxisState', 'selfdriveState'))
+      subscribed_services.extend(service for service in ('aolSafetyWire', 'managerState', 'aolAxisState', 'selfdriveState')
+                                   if service not in subscribed_services)
       self.sm = messaging.SubMaster(subscribed_services)
       self.pm.sock['aolIntentWire'] = messaging.pub_sock('aolIntentWire')
     initialize_aol_preference(self.CP)
@@ -1903,6 +1909,10 @@ class Car:
         suppressed = CC.as_builder()
         suppressed.latActive = False
         CC = suppressed.as_reader()
+      if self.mazda_blend:
+        state_ns = int(self.sm.logMonoTime.get("selfdriveState", 0))
+        self.CI.CC.experimental_mode = (self.sm.valid["selfdriveState"] and self.sm.alive["selfdriveState"] and
+                                        0 <= now_nanos - state_ns < 250_000_000 and self.sm["selfdriveState"].experimentalMode)
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos)
       self.publish_sendcan(can_sends, valid=CS.canValid)
       if learning_snapshot is not None and self.learning_send_committed_mono_ns:

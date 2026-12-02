@@ -252,6 +252,14 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DriverTooDistracted", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, BOOL}},
     {"DriverLockoutCount", {CLEAR_ON_MANAGER_START | CLEAR_ON_IGNITION_ON, INT, "0"}},
     {"AlphaLongitudinalEnabled", {PERSISTENT, BOOL}},
+
+    // Mazda interceptor configuration
+    {"TorqueInterceptorEnabled", {PERSISTENT, BOOL, "0"}},
+    {"RadarInterceptorEnabled", {PERSISTENT, BOOL, "0"}},
+    {"NoMRCC", {PERSISTENT, BOOL, "0"}},
+    {"NoFSC", {PERSISTENT, BOOL, "0"}},
+    {"ManualTransmission", {PERSISTENT, BOOL, "0"}},
+    {"BlendedACC", {PERSISTENT, BOOL, "1"}},
     {"ExperimentalMode", {PERSISTENT, BOOL}},
     {"ExperimentalSpeedNudge", {PERSISTENT, BOOL, "0"}},
     {"ConvergeToSetSpeed", {PERSISTENT, BOOL, "0"}},

@@ -49,6 +49,8 @@ class SignalType:
   FORD_CHECKSUM = 16
   MG_CHECKSUM = 17
   RAY_PEDAL_CHECKSUM = 18
+  MAZDA_2017_CHECKSUM = 19
+  MAZDA_2019_CHECKSUM = 20
 
 
 @dataclass
@@ -310,6 +312,11 @@ def get_checksum_state(dbc_name: str) -> ChecksumState | None:
     return ChecksumState(SignalType.MG_CHECKSUM, mg_checksum, checksum_pattern=r"Chksm|^ChLKARespToqPVHSC2$")
   elif dbc_name == "rivian_primary_actuator":
     return ChecksumState(SignalType.RIVIAN_CHECKSUM, rivian_checksum, rivian_setup_signal, checksum_pattern=r"_Checksum$")
+  elif dbc_name in ('mazda_2019', 'mazda_2023', 'mazda_interceptor_2017'):
+    from opendbc.car.mazda.interceptor_can import mazda2017_checksum, mazda2019_checksum
+    if dbc_name == 'mazda_interceptor_2017':
+      return ChecksumState(SignalType.MAZDA_2017_CHECKSUM, mazda2017_checksum)
+    return ChecksumState(SignalType.MAZDA_2019_CHECKSUM, mazda2019_checksum)
   return None
 
 
