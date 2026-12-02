@@ -742,7 +742,17 @@ def test_route_listing_prefers_segment_candidates_with_logs(tmp_path):
   assert routes[0]["segments"][0]["path"] == standard_segment
 
 
-def test_route_listing_uses_all_segment_times_when_segment_zero_was_touched(tmp_path):
+@pytest.fixture
+def july_2026_dashboard_clock(monkeypatch):
+  class July2026Clock(utilities.datetime):
+    @classmethod
+    def now(cls, tz=None):
+      return cls(2026, 7, 20, 13, tzinfo=tz)
+
+  monkeypatch.setattr(utilities, "datetime", July2026Clock)
+
+
+def test_route_listing_uses_all_segment_times_when_segment_zero_was_touched(tmp_path, july_2026_dashboard_clock):
   route_start = utilities.datetime(2026, 7, 18, 7, 19, 0)
   route_name = "000011e3--6e01289631"
   for segment_num in range(2):
@@ -1815,7 +1825,7 @@ def test_invalid_filesystem_time_requests_reanalysis():
   assert utilities._analysis_candidates([route], stats) == [route]
 
 
-def test_corrected_filesystem_time_replaces_touched_persisted_time_without_losing_stats():
+def test_corrected_filesystem_time_replaces_touched_persisted_time_without_losing_stats(july_2026_dashboard_clock):
   params = FakeParams({
     utilities.DASHBOARD_PERSISTENT_STATS_PARAM: {
       "routes": {
