@@ -1909,10 +1909,11 @@ class Car:
         suppressed = CC.as_builder()
         suppressed.latActive = False
         CC = suppressed.as_reader()
-      if self.mazda_blend:
+      if getattr(self, "mazda_blend", False):
         state_ns = int(self.sm.logMonoTime.get("selfdriveState", 0))
         self.CI.CC.experimental_mode = (self.sm.valid["selfdriveState"] and self.sm.alive["selfdriveState"] and
-                                        0 <= now_nanos - state_ns < 250_000_000 and self.sm["selfdriveState"].experimentalMode)
+                                        state_ns > 0 and 0 <= now_nanos - state_ns < 250_000_000 and
+                                        self.sm["selfdriveState"].experimentalMode)
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos)
       self.publish_sendcan(can_sends, valid=CS.canValid)
       if learning_snapshot is not None and self.learning_send_committed_mono_ns:
