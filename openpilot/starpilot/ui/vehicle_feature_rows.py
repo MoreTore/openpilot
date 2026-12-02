@@ -1,6 +1,7 @@
 """Rows shown on the vehicle settings page."""
 from dataclasses import replace
 
+from openpilot.starpilot.car.mazda import interceptor_settings
 from openpilot.starpilot.car.hyundai import software_cruise_settings as hyundai_software_cruise, stock_slc_settings
 from openpilot.starpilot.car.subaru import software_cruise_settings as subaru_software_cruise
 from openpilot.starpilot.ui.feature_settings_state import FeatureRow, SettingLevel
@@ -10,6 +11,7 @@ from openpilot.starpilot.ui.ford_rear_fog_feature import FordRearFogFeature
 
 def vehicle_rows(self, *, parked, configurable, system_long) -> list[FeatureRow]:
   rows = list(self._alpha_long_rows(parked))
+  rows.extend(interceptor_settings.rows(self, parked))
   from openpilot.starpilot.longitudinal.drive_mode import capable as drive_mode_capable
   if drive_mode_capable(self.vehicle_params()):
     match_enabled, _, _ = self._value("DriveModeProfiles")

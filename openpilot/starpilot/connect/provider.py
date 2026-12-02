@@ -73,7 +73,7 @@ def _write(path, value):
 
 
 def configuration(root=None):
-  value = _read((root or root_path()) / 'provider.json', {'active': 'comma', 'selected': 'comma', 'requestedBoot': ''})
+  value = _read((root or root_path()) / 'provider.json', {'active': 'konik', 'selected': 'konik', 'requestedBoot': ''})
   if (type(value) is not dict or set(value) != {'active', 'selected', 'requestedBoot'} or
       value['active'] not in PROVIDERS or value['selected'] not in PROVIDERS or type(value['requestedBoot']) is not str):
     raise ValueError('Cloud provider configuration is invalid')

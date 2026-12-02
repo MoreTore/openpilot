@@ -1,5 +1,6 @@
 import hashlib
 
+from openpilot.starpilot.car.mazda.interceptor_settings import LABELS as MAZDA_SETTINGS
 from openpilot.starpilot.saved_source import read_saved
 from openpilot.starpilot.vehicle_selection import read_selection
 
@@ -8,7 +9,7 @@ STARTUP_KEYS = ('SubaruAvhStartup', 'SubaruStopStartOff', 'AlphaLongitudinalEnab
                 'DisableOpenpilotLongitudinal', 'ToyotaAutoHold', 'ToyotaEnhancedBsm', 'JeepBrakeHold',
                 'PacificaHybridEcoMaxFutureSpeed',
                 'VoltSNG', 'GMAutoHold', 'VoltOnePedalMode', 'TurnAssist', 'LongPitch',
-                'HondaBoschARadar', 'NAPPedalEnabled', 'NAPRadarEnabled', 'NAPRadarBehindNosecone')
+                'HondaBoschARadar', 'NAPPedalEnabled', 'NAPRadarEnabled', 'NAPRadarBehindNosecone', *MAZDA_SETTINGS)
 
 
 def _editor_cp(cp):
