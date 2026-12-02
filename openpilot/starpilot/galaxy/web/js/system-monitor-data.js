@@ -41,7 +41,7 @@ export function normalizeSnapshot(raw, expectedMode = "synthetic-preview") {
   }
   const v = object(raw.vitals) ? raw.vitals : {}
   const vitals = Object.fromEntries(["cpuTempC", "gpuTempC", "hotspotTempC", "gpuEdgeTempC", "memoryUsedBytes", "memoryTotalBytes",
-    "onboardMaxAgeMs", "maxAgeMs", "memoryMaxAgeMs"].map((key) => [key, number(v[key])]))
+    "powerDrawW", "powerUsedUwh", "carBatteryCapacityUwh", "onboardMaxAgeMs", "maxAgeMs", "memoryMaxAgeMs"].map((key) => [key, number(v[key])]))
   return { source: raw.source, sampledAt: raw.sampledAt, cpuPercent: percent(raw.cpuPercent), cores, memory, storage, recordingStorage, deviceType,
     batteryVoltage: number(raw.batteryVoltage, 0.01, 60),
     uptimeSeconds: number(raw.uptimeSeconds), processCount: integer(raw.processCount), processes, vitals }

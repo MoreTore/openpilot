@@ -91,7 +91,13 @@ class SystemMonitor:
     device, onboard_age = reading('deviceState')
     if device is None:
       return {}
-    vitals = {'cpuTempC': temperature(device.cpuTempC), 'gpuTempC': temperature(device.gpuTempC),
+    def power(field):
+      value = getattr(device, field, None)
+      return value if value is not None and math.isfinite(value) and value >= 0 else None
+
+    vitals = {'powerDrawW': power('powerDrawW'), 'powerUsedUwh': power('offroadPowerUsageUwh'),
+              'carBatteryCapacityUwh': power('carBatteryCapacityUwh'),
+              'cpuTempC': temperature(device.cpuTempC), 'gpuTempC': temperature(device.gpuTempC),
               'onboardMaxAgeMs': onboard_age}
     if device.chestnutPresent:
       gpu, gpu_age = reading('chestnutGpuState')
