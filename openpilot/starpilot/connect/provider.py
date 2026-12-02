@@ -12,6 +12,7 @@ import re
 import tempfile
 
 from openpilot.common.hardware.hw import Paths
+from openpilot.starpilot.saved_source import read_saved
 from openpilot.starpilot.storage import starpilot_storage_root
 
 
@@ -73,7 +74,7 @@ def _write(path, value):
 
 
 def configuration(root=None):
-  value = _read((root or root_path()) / 'provider.json', {'active': 'konik', 'selected': 'konik', 'requestedBoot': ''})
+  value = _read((root or root_path()) / 'provider.json', {'active': 'comma', 'selected': 'comma', 'requestedBoot': ''})
   if (type(value) is not dict or set(value) != {'active', 'selected', 'requestedBoot'} or
       value['active'] not in PROVIDERS or value['selected'] not in PROVIDERS or type(value['requestedBoot']) is not str):
     raise ValueError('Cloud provider configuration is invalid')
@@ -179,8 +180,19 @@ def activate_at_boot(params, *, root=None, boot=boot_id):
   """Called before managed services start; never changes provider in a live session."""
   root = root or root_path()
   if not (root / 'provider.json').exists() and not (root / 'switch.json').exists():
-    params.put('ConnectProvider', 'comma', block=True)
-    return
+    dongle, readable = read_saved(params, 'DongleId', 64)
+    konik_dongle, konik_readable = read_saved(params, 'KonikDongleId', 64)
+    preference, preference_readable = read_saved(params, 'UseKonikServer', 8)
+    use_konik = (readable and konik_readable and preference_readable and preference != b'0' and
+                 (dongle is None or dongle == konik_dongle))
+    if not use_konik:
+      params.put('ConnectProvider', 'comma', block=True)
+      return
+    with _exclusive(root):
+      if not (root / 'provider.json').exists() and not (root / 'switch.json').exists():
+        _write(root / 'provider.json', {'active': 'konik', 'selected': 'konik', 'requestedBoot': ''})
+        params.put('ConnectProvider', 'konik', block=True)
+        return
   with _exclusive(root):
     value = configuration(root)
     journal = _read(root / 'switch.json')
