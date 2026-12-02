@@ -110,8 +110,8 @@ def test_malformed_journal_does_not_partially_restore(environment):
   assert params.get('DongleId') == '0123456789abcdef'
 
 
-def test_default_boot_never_discards_existing_registration(environment):
-  root, params = environment
+def test_default_boot_never_discards_existing_registration(tmp_path):
+  root, params = tmp_path / 'unconfigured', ParamsFiles(tmp_path / 'params')
   params.put('DongleId', '0123456789abcdef')
   p.activate_at_boot(params, root=root)
   assert params.get('DongleId') == '0123456789abcdef'
@@ -239,4 +239,16 @@ def test_galaxy_identity_stays_physical_when_konik_config_is_corrupt(environment
 
 
 def test_initial_provider_defaults_to_konik(tmp_path):
-  assert p.configuration(tmp_path)['active'] == 'konik'
+  root, params = tmp_path / 'cloud', ParamsFiles(tmp_path / 'params')
+  p.activate_at_boot(params, root=root)
+  assert p.configuration(root)['active'] == 'konik'
+  assert params.get('ConnectProvider') == 'konik'
+
+
+def test_legacy_konik_registration_stays_in_konik_namespace(tmp_path):
+  root, params = tmp_path / 'cloud', ParamsFiles(tmp_path / 'params')
+  params.put('DongleId', '0123456789abcdef')
+  (params.root / 'KonikDongleId').write_text('0123456789abcdef')
+  p.activate_at_boot(params, root=root)
+  assert params.get('DongleId') == '0123456789abcdef'
+  assert params.get('ConnectProvider') == 'konik'
