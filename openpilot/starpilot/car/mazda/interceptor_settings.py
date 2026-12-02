@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from opendbc.car.mazda.values import MazdaFlags
-from openpilot.starpilot.saved_source import commit_exact
+from openpilot.starpilot.saved_document import commit_exact
 
 
 LABELS = {
