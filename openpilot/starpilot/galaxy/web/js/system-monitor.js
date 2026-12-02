@@ -22,6 +22,9 @@ export const SystemMonitor = {
       const s = this.snapshot?.uptimeSeconds
       return s === null || s === undefined ? "—" : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`
     },
+    powerDraw() { return vital(this.snapshot, "powerDrawW", "onboardMaxAgeMs") },
+    powerUsed() { return vital(this.snapshot, "powerUsedUwh", "onboardMaxAgeMs") },
+    batteryEnergy() { return vital(this.snapshot, "carBatteryCapacityUwh", "onboardMaxAgeMs") },
     cpuTemp() { return vital(this.snapshot, "cpuTempC", "onboardMaxAgeMs") },
     gpuTemp() { return vital(this.snapshot, "gpuTempC", "onboardMaxAgeMs") },
     hotspotTemp() { return vital(this.snapshot, "hotspotTempC", "maxAgeMs") },
@@ -48,6 +51,9 @@ export const SystemMonitor = {
           <section class="gx-card gx-monitor__metric"><span>Processes</span><strong>{{ snapshot.processCount ?? '—' }}</strong><small>Uptime {{ uptime }}</small></section>
           <section class="gx-card gx-monitor__metric"><span>{{ snapshot.deviceType === 'tici' ? 'Internal storage' : 'Storage' }}</span><strong>{{ number(snapshot.storage.usedGiB) }} GiB</strong><small>{{ number(snapshot.storage.totalGiB) }} GiB total<span v-if="snapshot.deviceType === 'tici'"> · {{ number(snapshot.storage.freeGiB) }} GiB free</span></small></section>
           <section v-if="snapshot.deviceType === 'tici' && snapshot.recordingStorage" class="gx-card gx-monitor__metric"><span>Recording drive</span><strong>{{ number(snapshot.recordingStorage.usedGiB) }} GiB</strong><small>{{ number(snapshot.recordingStorage.totalGiB) }} GiB total · {{ number(snapshot.recordingStorage.freeGiB) }} GiB free</small></section>
+          <section v-if="powerDraw != null" class="gx-card gx-monitor__metric"><span>Device power draw</span><strong>{{ number(powerDraw, ' W') }}</strong></section>
+          <section v-if="powerUsed != null" class="gx-card gx-monitor__metric"><span>Offroad power used</span><strong>{{ number(powerUsed / 1000000, ' Wh') }}</strong></section>
+          <section v-if="batteryEnergy != null" class="gx-card gx-monitor__metric"><span>Car battery energy estimate</span><strong>{{ number(batteryEnergy / 1000000, ' Wh') }}</strong></section>
           <section v-if="cpuTemp != null" class="gx-card gx-monitor__metric"><span>Onboard CPU temperature</span><strong>{{ number(cpuTemp, ' °C') }}</strong></section>
           <section v-if="gpuTemp != null" class="gx-card gx-monitor__metric"><span>Onboard GPU temperature</span><strong>{{ number(gpuTemp, ' °C') }}</strong></section>
           <section v-if="hotspotTemp != null" class="gx-card gx-monitor__metric"><span>eGPU hotspot temperature</span><strong>{{ number(hotspotTemp, ' °C') }}</strong></section>
