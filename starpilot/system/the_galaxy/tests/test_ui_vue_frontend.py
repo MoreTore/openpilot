@@ -630,7 +630,9 @@ def test_ui_mobile_polish_regressions():
   classic_sidebar = (REPO_ROOT / "starpilot/system/the_galaxy/assets/components/sidebar.js").read_text(encoding="utf-8")
   c4_developer = (REPO_ROOT / "selfdrive/ui/layouts/settings/developer.py").read_text(encoding="utf-8")
   assert "LongitudinalManeuvers" not in tuning and "Long Maneuvers" not in classic_sidebar
-  assert 'tr("Longitudinal Maneuver Mode")' not in c4_developer
+  assert 'tr("Longitudinal Maneuver Mode")' in c4_developer
+  assert 'tr("Lateral Maneuver Mode")' in c4_developer
+  assert "item.set_visible(not self._is_release)" in c4_developer
 
 
 @pytest.mark.parametrize("native_scrollend", [False, True])
