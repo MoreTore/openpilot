@@ -36,7 +36,6 @@ static const uint16_t MAZDA_FLAG_GEN2 = 2;
 static const uint16_t MAZDA_FLAG_GEN3 = 4;
 static const uint16_t MAZDA_FLAG_TORQUE_INTERCEPTOR = 8;
 static const uint16_t MAZDA_FLAG_RADAR_INTERCEPTOR = 16;
-static const uint16_t MAZDA_FLAG_NO_FSC = 32;
 static const uint16_t MAZDA_FLAG_NO_MRCC = 64;
 
 static bool gen1 = false;
@@ -44,7 +43,6 @@ static bool gen2 = false;
 static bool gen3 = false;
 static bool torque_interceptor = false;
 static bool radar_interceptor = false;
-static bool no_fsc = false;
 static bool no_mrcc = false;
 static bool mazda_ti_ready = false;
 
@@ -116,7 +114,8 @@ static void mazda_interceptor_rx(const CANPacket_t *msg) {
     if (msg_matches(msg, TI_STEER_TORQUE, MAZDA_AUX) && gen1 && torque_interceptor) {
       int torque_driver_new = msg->data[0] - 127;
       update_sample(&torque_driver, torque_driver_new);
-      mazda_ti_ready = (msg->data[3] == 3U) && (msg->data[4] == 0U) && (msg->data[5] == 0U);
+      const bool ramp_down = (msg->data[2] > 1U) && (msg->data[6] == 1U);
+      mazda_ti_ready = (msg->data[3] == 3U) && (msg->data[4] == 0U) && (msg->data[5] == 0U) && !ramp_down;
     }
 
     if (msg->addr == MAZDA_2019_STEER_TORQUE && (gen2 || gen3)) {
@@ -255,7 +254,6 @@ static safety_config mazda_interceptor_init(uint16_t param) {
   gen3 = GET_FLAG(param, MAZDA_FLAG_GEN3);
   radar_interceptor = GET_FLAG(param, MAZDA_FLAG_RADAR_INTERCEPTOR);
   torque_interceptor = GET_FLAG(param, MAZDA_FLAG_TORQUE_INTERCEPTOR);
-  no_fsc = GET_FLAG(param, MAZDA_FLAG_NO_FSC);
   no_mrcc = GET_FLAG(param, MAZDA_FLAG_NO_MRCC);
 
   if ((((unsigned int)gen1 + (unsigned int)gen2 + (unsigned int)gen3) != 1U) ||
@@ -279,6 +277,12 @@ static safety_config mazda_interceptor_init(uint16_t param) {
     } else {
       SET_TX_MSGS(MAZDA_TX_MSGS, ret);
     }
+  }
+
+  if (gen1 && (radar_interceptor || no_mrcc)) {
+    // These configurations use the cruise status in PEDALS rather than CRZ_CTRL.
+    ret.rx_checks++;
+    ret.rx_checks_len--;
   }
 
   if (gen2) {

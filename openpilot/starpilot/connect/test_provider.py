@@ -32,7 +32,9 @@ class ParamsFiles:
 
 @pytest.fixture
 def environment(tmp_path):
-  return tmp_path / 'cloud', ParamsFiles(tmp_path / 'params')
+  root = tmp_path / 'cloud'
+  p._write(root / 'provider.json', {'active': 'comma', 'selected': 'comma', 'requestedBoot': ''})
+  return root, ParamsFiles(tmp_path / 'params')
 
 
 def choose(root, name, boot='first'):
@@ -119,7 +121,7 @@ def test_default_boot_never_discards_existing_registration(environment):
 
 def test_corrupt_provider_goes_offline_without_selecting_other_account(environment):
   root, _ = environment
-  root.mkdir()
+  root.mkdir(exist_ok=True)
   (root / 'provider.json').write_text('{')
   with patch.object(p, 'root_path', return_value=root):
     assert p.active_provider() == p.OFFLINE
@@ -156,6 +158,7 @@ def test_actual_params_registration_switch_and_cache_isolation(tmp_path):
   from openpilot.common.params import Params
   params = Params(str(tmp_path / 'real-params'))
   root = tmp_path / 'real-cloud'
+  p._write(root / 'provider.json', {'active': 'comma', 'selected': 'comma', 'requestedBoot': ''})
   params.put('DongleId', '0123456789abcdef', block=True)
   params.put('ApiCache_Device', '{"owner":"original"}', block=True)
   choose(root, 'konik')
@@ -191,7 +194,7 @@ def test_registration_uses_konik_key_and_query_contract(environment):
 def test_api_never_sends_credentials_when_configuration_invalid(environment):
   from openpilot.common import api
   root, _ = environment
-  root.mkdir()
+  root.mkdir(exist_ok=True)
   (root / 'provider.json').write_text('{')
   with patch.object(p, 'root_path', return_value=root), patch.object(api.requests, 'request') as request:
     assert api.get_key_pair() == (None, None, None)
@@ -233,3 +236,7 @@ def test_galaxy_identity_stays_physical_when_konik_config_is_corrupt(environment
     assert p.galaxy_device_id(params) == '0123456789abcdef'
     (root / 'provider.json').write_text('{')
     assert p.galaxy_device_id(params) == '0123456789abcdef'
+
+
+def test_initial_provider_defaults_to_konik(tmp_path):
+  assert p.configuration(tmp_path)['active'] == 'konik'

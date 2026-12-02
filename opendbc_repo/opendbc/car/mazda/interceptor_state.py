@@ -14,7 +14,7 @@ class CarState(CarStateBase):
 
     can_define = CANDefine(interceptor_dbc(CP))
     self.shifter_values = can_define.dv["GEAR"]["GEAR"]
-    if CP.flags & MazdaFlags.MANUAL_TRANSMISSION:
+    if CP.flags & MazdaFlags.MANUAL_TRANSMISSION and "MANUAL_GEAR" in can_define.dv:
       self.shifter_values = can_define.dv["MANUAL_GEAR"]["GEAR"]
 
     self.crz_btns_counter = 0
@@ -76,7 +76,7 @@ class CarState(CarStateBase):
         self.ti_ramp_down = (cp_body.vl["TI_FEEDBACK"]["RAMP_DOWN"] == 1)
 
       ret.steeringPressed = abs(ret.steeringTorque) > LKAS_LIMITS.TI_STEER_THRESHOLD
-      self.ti_lkas_allowed = not self.ti_ramp_down and self.ti_state == TIState.RUN
+      self.ti_lkas_allowed = (not self.ti_ramp_down and self.ti_state == TIState.RUN and not self.ti_violation and not self.ti_error)
     else:
       ret.steeringTorque = cp.vl["STEER_TORQUE"]["STEER_TORQUE_SENSOR"]
       ret.steeringPressed = abs(ret.steeringTorque) > LKAS_LIMITS.STEER_THRESHOLD
