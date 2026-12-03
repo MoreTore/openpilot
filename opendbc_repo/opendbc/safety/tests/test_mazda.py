@@ -96,6 +96,13 @@ class TestMazdaIgnition(common.SafetyTestBase):
     self.safety.ignition_can_hook(self._msg(0x20))
     self.assertFalse(self.safety.get_ignition_can())
 
+  def test_2019_ignition(self):
+    for bus in (0, 1):
+      self.safety.ignition_can_hook(make_msg(bus, 0x274, dat=b"\x00" * 5 + b"\x04\x00\x00"))
+      self.assertTrue(self.safety.get_ignition_can())
+      self.safety.ignition_can_hook(make_msg(bus, 0x274, dat=b"\x00" * 8))
+      self.assertFalse(self.safety.get_ignition_can())
+
 
 if __name__ == "__main__":
   unittest.main()
