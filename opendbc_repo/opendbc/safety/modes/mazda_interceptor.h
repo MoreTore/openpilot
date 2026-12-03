@@ -36,7 +36,9 @@ static const uint16_t MAZDA_FLAG_GEN2 = 2;
 static const uint16_t MAZDA_FLAG_GEN3 = 4;
 static const uint16_t MAZDA_FLAG_TORQUE_INTERCEPTOR = 8;
 static const uint16_t MAZDA_FLAG_RADAR_INTERCEPTOR = 16;
+static const uint16_t MAZDA_FLAG_NO_FSC = 32;
 static const uint16_t MAZDA_FLAG_NO_MRCC = 64;
+static const uint16_t MAZDA_FLAG_MANUAL_TRANSMISSION = 128;
 
 static bool gen1 = false;
 static bool gen2 = false;
@@ -46,6 +48,19 @@ static bool radar_interceptor = false;
 static bool no_mrcc = false;
 static bool mazda_ti_ready = false;
 
+static bool mazda_param_supported(uint16_t param) {
+  return (param == 0U) || ((param & 0x1U) && ((param & ~0x79U) == 0U)) ||
+         ((param & ~0x80U) == 2U) || ((param & ~0x80U) == 4U);
+}
+
+static void mazda_interceptor_cruise(bool available, bool engaged) {
+  acc_main_on = available;
+  mazda_aol_cruise(available, engaged);
+  const bool was_allowed = controls_allowed;
+  pcm_cruise_check(engaged);
+  mazda_aol_engagement(engaged, !was_allowed && controls_allowed);
+}
+
 static void mazda_interceptor_rx(const CANPacket_t *msg) {
   if (GET_LEN(msg) != 8U) {
     return;
@@ -53,6 +68,7 @@ static void mazda_interceptor_rx(const CANPacket_t *msg) {
 
   if (msg->bus == MAZDA_MAIN) {
     if (gen1) {
+      mazda_aol_buttons(msg);
       if (msg->addr == MAZDA_ENGINE_DATA) {
         // sample speed: scale by 0.01 to get kph
         int speed = (msg->data[2] << 8) | msg->data[3];
@@ -67,9 +83,7 @@ static void mazda_interceptor_rx(const CANPacket_t *msg) {
 
       // enter controls on rising edge of ACC, exit controls on ACC off
       if (msg->addr == MAZDA_CRZ_CTRL && !no_mrcc && !radar_interceptor) {
-        acc_main_on = GET_BIT(msg, 17U);
-        bool cruise_engaged = msg->data[0] & 0x8U;
-        pcm_cruise_check(cruise_engaged);
+        mazda_interceptor_cruise(GET_BIT(msg, 17U), GET_BIT(msg, 3U));
       }
 
       if (msg->addr == MAZDA_ENGINE_DATA) {
@@ -79,8 +93,7 @@ static void mazda_interceptor_rx(const CANPacket_t *msg) {
       if (msg->addr == MAZDA_PEDALS) {
         brake_pressed = (msg->data[0] & 0x10U);
         if (radar_interceptor || no_mrcc) {
-            bool cruise_engaged = msg->data[0] & 0x8U;
-          pcm_cruise_check(cruise_engaged);
+          mazda_interceptor_cruise(GET_BIT(msg, 1U), GET_BIT(msg, 3U));
         }
       }
     }
@@ -91,10 +104,8 @@ static void mazda_interceptor_rx(const CANPacket_t *msg) {
       }
 
       if (msg->addr == MAZDA_2019_CRUISE) {
-        acc_main_on = true;
-        bool cruise_engaged = msg->data[0] & 0x20U;
-        bool pre_enable = msg->data[0] & 0x40U;
-        pcm_cruise_check((cruise_engaged || pre_enable));
+        const unsigned int state = (msg->data[0] >> 4U) & 7U;
+        mazda_interceptor_cruise(state >= 1U, state >= 2U);
       }
     }
 
@@ -116,18 +127,18 @@ static void mazda_interceptor_rx(const CANPacket_t *msg) {
       update_sample(&torque_driver, torque_driver_new);
       const bool ramp_down = (msg->data[2] > 1U) && (msg->data[6] == 1U);
       mazda_ti_ready = (msg->data[3] == 3U) && (msg->data[4] == 0U) && (msg->data[5] == 0U) && !ramp_down;
+      mazda_aol_steering_feedback(mazda_ti_ready);
     }
 
     if (msg->addr == MAZDA_2019_STEER_TORQUE && (gen2 || gen3)) {
       update_sample(&torque_driver, (int16_t)(msg->data[0] << 8 | msg->data[1]));
+      // The TI2 owns its internal steering faults. Require fresh torque feedback in Panda.
+      mazda_aol_steering_feedback(true);
     }
 
     if (msg->addr == MAZDA_2019_CRUISE && gen3) {
-      uint8_t state = msg->data[0] & 0x70U;
-      bool cruise_engaged = (0x30U == state);
-      bool cruise_override = (0x40U == state);
-      acc_main_on = true;
-      pcm_cruise_check(cruise_engaged || cruise_override);
+      const unsigned int state = (msg->data[0] >> 4U) & 7U;
+      mazda_interceptor_cruise((state >= 2U) && (state <= 4U), (state == 3U) || (state == 4U));
     }
   }
 
@@ -240,10 +251,11 @@ static safety_config mazda_interceptor_init(uint16_t param) {
   };
 
   static const RxCheck mazda_2023_rx_checks[] = {
-    {.msg = {{MAZDA_2023_BRAKE,         0, 8, 5U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    // The brake frame runs at 5 Hz. Use the safety floor for a bounded 1 s RX timeout.
+    {.msg = {{MAZDA_2023_BRAKE,         0, 8, 10U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
     {.msg = {{MAZDA_2019_GAS,           2, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
     {.msg = {{MAZDA_2019_CRUISE,        1, 8, 10U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
-    {.msg = {{MAZDA_2023_SPEED,         2, 8, 30U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{MAZDA_2023_SPEED,         0, 8, 30U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
     {.msg = {{MAZDA_2019_STEER_TORQUE,  1, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
 };
 
@@ -256,10 +268,17 @@ static safety_config mazda_interceptor_init(uint16_t param) {
   torque_interceptor = GET_FLAG(param, MAZDA_FLAG_TORQUE_INTERCEPTOR);
   no_mrcc = GET_FLAG(param, MAZDA_FLAG_NO_MRCC);
 
-  if ((((unsigned int)gen1 + (unsigned int)gen2 + (unsigned int)gen3) != 1U) ||
-      ((param & ~0x7FU) != 0U) || (!gen1 && (param & ~0x6U) != 0U) ||
-      ((unsigned int)alternative_experience == 32U)) {
+  if (!mazda_param_supported(param)) {
     return (safety_config){0};
+  }
+
+  mazda_aol_interceptor = true;
+  mazda_aol_interceptor_long = gen2 || radar_interceptor;
+  mazda_aol_ti1 = gen1 && torque_interceptor;
+  mazda_aol_ti2 = gen2 || gen3;
+  mazda_aol_manual = GET_FLAG(param, MAZDA_FLAG_MANUAL_TRANSMISSION);
+  if (mazda_aol_ti1 || mazda_aol_ti2 || GET_FLAG(param, MAZDA_FLAG_NO_FSC)) {
+    mazda_aol_required_sources = 7U;  // Cruise, gear, and steering feedback.
   }
 
   safety_config ret = BUILD_SAFETY_CFG(mazda_rx_checks, MAZDA_TX_MSGS);

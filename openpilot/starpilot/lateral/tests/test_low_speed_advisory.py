@@ -100,6 +100,39 @@ class TestLowSpeedAdvisory(unittest.TestCase):
       self.assertNotIn(EventName.belowSteerSpeed, sample(cp.minSteerSpeed))
       self.assertIn(EventName.belowSteerSpeed, sample(1.))
 
+  def test_ti2_advisory_is_visible_with_lateral_only_armed(self):
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from opendbc.car import gen_empty_fingerprint, structs
+    from opendbc.car.mazda.interface import CarInterface
+    from opendbc.car.mazda.values import CAR
+    from openpilot.common.prefix import OpenpilotPrefix
+    from openpilot.selfdrive.selfdrived.events import ET, EventName, Events
+    from openpilot.selfdrive.selfdrived.selfdrived import SelfdriveD
+
+    with OpenpilotPrefix(), patch('openpilot.selfdrive.selfdrived.selfdrived.REPLAY', True):
+      for candidate in (CAR.MAZDA_3_2019, CAR.MAZDA_3_2023):
+        cp = CarInterface.get_params(candidate, gen_empty_fingerprint(), [], False, False, False)
+        drive = SelfdriveD(CP=cp)
+        drive.is_metric = True
+        drive.aol_replay = True
+        drive.aol_last_intent = SimpleNamespace(allowedLatch=True, lateralArmed=True, pauseLateral=False)
+        state = structs.CarState.new_message(canValid=True, gearShifter='drive')
+        state.cruiseState.available = True
+        for speed, expected in ((0., True), (12.49, True), (12.5, False)):
+          drive.events = Events(drive.events.event_rules)
+          state.vEgo = speed
+          drive._update_car_event_sample(state, state)
+          self.assertEqual(EventName.belowSteerSpeed in drive.events.names, expected)
+          if expected:
+            drive.state_machine.current_alert_types = []
+            drive.update_alerts(state)
+            self.assertIn(ET.WARNING, drive.state_machine.current_alert_types)
+            self.assertEqual(drive.AM.current_alert.alert_text_1, "Steer Assist Unavailable Below 45 km/h")
+            self.assertFalse(drive.events.contains(ET.NO_ENTRY))
+            self.assertFalse(drive.events.contains(ET.SOFT_DISABLE))
+
   def test_disarmed_crossings_do_not_spend_the_advisory(self):
     owner = LowSpeedAdvisory()
     for speed in (4., 2., 4., 0.):

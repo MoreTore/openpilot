@@ -273,7 +273,9 @@ int main() {
     assert(!run(negotiator, transport, input, NOW, 2U).outcome.compatible);
   }
   for (uint32_t word = 0U; word <= 65535U; word++) {
-    assert(mazda_aol_param(static_cast<uint16_t>(word)) == (word == 0U));
+    const bool mazda_gen1 = (word < 128U) && (word % 8U == 1U) && (word % 64U < 32U || word % 16U >= 8U);
+    const bool mazda_ti2 = (word == 2U) || (word == 4U) || (word == 130U) || (word == 132U);
+    assert(mazda_aol_param(static_cast<uint16_t>(word)) == ((word == 0U) || mazda_gen1 || mazda_ti2));
     const bool preap_expected = (word == 0U) || (word == 1U) || (word == 2U) || (word == 3U) || (word == 6U) || (word == 7U);
     assert(tesla_preap_aol_param(static_cast<uint16_t>(word)) == preap_expected);
     auto preap = status();

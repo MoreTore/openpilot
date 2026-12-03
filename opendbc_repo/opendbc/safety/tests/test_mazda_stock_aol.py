@@ -117,7 +117,7 @@ class TestMazdaStockAol(unittest.TestCase):
     self.assertEqual(self.safety.aol_get_permission_mask(), 0)
     self.feed()
     self.assertEqual(self.safety.aol_get_permission_mask(), 0)
-    for word in (1, 2, 32, 65535):
+    for word in (3, 6, 32, 33, 65535):
       self.configure(word=word)
       self.feed()
       self.assertFalse(self.safety.safety_tx_hook(self.packet('CAM_LKAS', {'LKAS_REQUEST': 0})))

@@ -1,22 +1,25 @@
 from opendbc.car import structs
-from opendbc.car.mazda.stock_aol import qualified, temporary_restriction
+from opendbc.car.mazda.stock_aol import native_param_supported, qualified, temporary_restriction
 from openpilot.starpilot.aol.policy import AolVehiclePolicy
 from openpilot.starpilot.car.mazda.stock_intent import MazdaStockCardIntent
 
 
 def policy_for(cp):
   admitted = qualified(cp)
+  marked = admitted and cp.alternativeExperience == 32
   return AolVehiclePolicy(intent_supported=admitted, settings_supported=admitted, runtime_supported=admitted,
-                          normal_runtime_supported=admitted, ordinary_axis_ack_required=qualified(cp, marked_only=True),
+                          normal_runtime_supported=admitted, ordinary_axis_ack_required=marked,
+                          full_axis_runtime_required=marked and cp.openpilotLongitudinalControl,
                           explicit_latch=admitted, alternative_experience_addition=32 if admitted else 0)
 
 
 def native_profile_supported(model, param):
-  return model == int(structs.CarParams.SafetyModel.mazda) and param == 0
+  return model == int(structs.CarParams.SafetyModel.mazda) and native_param_supported(param)
 
 
 def native_accepts_cp(cp, model, param):
-  return qualified(cp, marked_only=True) and native_profile_supported(model, param)
+  return (qualified(cp, marked_only=True) and native_profile_supported(model, param) and
+          param == cp.safetyConfigs[0].safetyParam)
 
 
 def native_latch_rejected(cp, native):
@@ -67,7 +70,7 @@ def expected_stopped_lateral_denial(cp, state, native, *, sm, axis_session_id, n
   from openpilot.starpilot.aol.transport_pause import _configured_transport_native
 
   return bool(qualified(cp, marked_only=True) and state.canValid and not state.canTimeout and
-    state.standstill and state.gearShifter == structs.CarState.GearShifter.drive and
+    not cp.steerAtStandstill and state.standstill and state.gearShifter == structs.CarState.GearShifter.drive and
     state.cruiseState.available and not state.steerFaultPermanent and not state.accFaulted and
     native is not None and native.pandaInventory and native.requestedLateral and not native.lateralAllowed and
     not native.requestedLongitudinal and not native.longitudinalAllowed and
@@ -81,7 +84,7 @@ def retain_pending_restriction(feedback, sm, cp, state, axis, stamp, now_ns, *, 
   from openpilot.starpilot.aol.transport_pause import _configured_transport_native
 
   prior = feedback.signature
-  physical = state.steerFaultTemporary or state.standstill
+  physical = state.steerFaultTemporary or (not cp.steerAtStandstill and state.standstill)
   eps_on_previous_grant = bool(state.steerFaultTemporary and axis.lateralActive and
     axis.desiredLateral and axis.nativeAcknowledged and str(axis.mode) == 'lateralOnly' and
     prior is not None and prior[9] and prior[11] and prior[13] and not prior[10] and not prior[12] and
