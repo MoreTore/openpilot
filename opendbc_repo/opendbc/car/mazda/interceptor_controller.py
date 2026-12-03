@@ -23,7 +23,7 @@ class CarController(CarControllerBase):
     self.ccp = InterceptorControllerParams(CP)
     self.hold_timer_frame = 0
     self.hold_delay_frame = 0
-    self.resume_timer_frame = 0
+    self.resume_timer_frame = -50
     self.acc_filter = FirstOrderFilter(0.0, .1, DT_CTRL, initialized=False)
     self.long_active_last = False
     self.experimental_mode = False
@@ -125,32 +125,25 @@ class CarController(CarControllerBase):
 
         CS.acc["ACCEL_CMD"] = np.clip(acc_output, 1300, 2400) if CC.longActive else 2000
 
-      resume = False
-      hold = False
-      if self.frame % 2 == 0: # send ACC command at 50hz
-        """
-        Without this hold/resum logic, the car will only stop momentarily.
-        It will then start creeping forward again. This logic allows the car to
-        apply the electric brake to hold the car. The hold delay also fixes a
-        bug with the stock ACC where it sometimes will apply the brakes too early
-        when coming to a stop.
-        """
-        if CS.out.standstill: # if we're stopped
-          if not ((self.frame - self.hold_delay_frame) < 50): # and we have been stopped for more than hold_delay duration. This prevents a hard brake if we aren't fully stopped.
-            if ((CC.cruiseControl.resume and CC.actuators.longControlState != LongCtrlState.stopping) or
-                CC.cruiseControl.override or CS.out.gasPressed or
-                (CC.actuators.longControlState == LongCtrlState.starting) or CS.acc["RESUME"]): # if we are resuming or overriding, we want to release the brake
-              self.resume_timer_frame = self.frame # reset the resume timer so its active
-            else: # otherwise we're holding
-              hold = (self.frame - self.hold_timer_frame) < 600 # hold for 6s. This allows the electric brake to hold the car.
+      if not CC.longActive or CS.out.brakePressed:
+        self.resume_timer_frame = -50
 
-        else: # if we're moving
-          self.hold_timer_frame = self.frame # reset the hold timer so its active when we stop
-          self.hold_delay_frame = self.frame # reset the hold delay
+      if self.frame % 2 == 0:  # ACC is sent at 50 Hz.
+        hold = False
+        if not CS.out.standstill:
+          self.hold_timer_frame = self.hold_delay_frame = self.frame
+        elif self.frame - self.hold_delay_frame >= 50:
+          # Wait until the car has stopped before applying the electric brake.
+          if (CC.longActive and not CS.out.brakePressed and
+              ((CC.cruiseControl.resume and CC.actuators.longControlState != LongCtrlState.stopping) or
+               CS.out.gasPressed or CS.acc["RESUME"])):
+            self.resume_timer_frame = self.frame
+          else:
+            self.resume_timer_frame = -50
+            hold = self.frame - self.hold_timer_frame < 600
 
-        resume = (self.frame - self.resume_timer_frame) < 50 # stay on for 0.5s to release the brake. This allows the car to move.
+        resume = self.frame - self.resume_timer_frame < 50
         can_sends.append(mazdacan.create_acc_cmd(self.packer, CS.acc, hold and CC.longActive, resume and CC.longActive))
-
 
     # send steering command
     can_sends.extend(mazdacan.create_steering_control(
