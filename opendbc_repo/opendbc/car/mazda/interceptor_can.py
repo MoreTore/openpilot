@@ -207,16 +207,9 @@ def create_radar_command(packer, frame, active, CS, hold):
 
 # GEN2 new mazdas
 def create_acc_cmd(packer, values, hold, resume):
-  msg_name = "ACC"
-  bus = 2
+  enabled = bool(values["ACC_ENABLED"])
+  return packer.make_can_msg("ACC", 2, {**values, "HOLD": hold and enabled, "RESUME": resume and enabled})
 
-  if (values["ACC_ENABLED"]):
-    values["HOLD"] = hold
-    values["RESUME"] = resume
-  else:
-    pass
-
-  return packer.make_can_msg(msg_name, bus, values)
 
 def mazda2019_checksum(address: int, sig, d: bytearray) -> int:
   checksum = 0

@@ -17,6 +17,7 @@ from openpilot.common.swaglog import cloudlog
 
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.honda.values import CAR as HONDA_CAR, accord_angle_steer_ratio
+from opendbc.car.mazda.values import MazdaFlags
 from opendbc.car.toyota import radar_filter
 from opendbc.car.toyota.values import CAR as TOYOTA_CAR, ToyotaFlags
 from opendbc.car.subaru.values import CAR as SUBARU_CAR, FROGGER_ANGLE_SIBLINGS
@@ -888,7 +889,14 @@ class Controls:
 
     CC.cruiseControl.override = CC.enabled and not CC.longActive and self.CP.openpilotLongitudinalControl
     CC.cruiseControl.cancel = CS.cruiseState.enabled and (not CC.enabled or not self.CP.pcmCruise)
-    CC.cruiseControl.resume = CC.enabled and CS.cruiseState.standstill and not self.sm['longitudinalPlan'].shouldStop
+    plan = self.sm['longitudinalPlan']
+    CC.cruiseControl.resume = CC.enabled and CS.cruiseState.standstill and not plan.shouldStop
+    if self.CP.brand == 'mazda' and self.CP.flags & MazdaFlags.GEN2 and self.CP.openpilotLongitudinalControl:
+      # Gen 2 keeps cruiseState.standstill false so LongControl can leave stopping.
+      CC.cruiseControl.resume = bool(CC.enabled and CC.longActive and CS.standstill and CS.cruiseState.enabled and
+                                     CS.canValid and not CS.canTimeout and not CS.brakePressed and not CS.gasPressed and
+                                     not plan.shouldStop and plan.allowThrottle and not plan.fcw and
+                                     self.longitudinal_inputs.resume_sources_current())
     if self.LoC.extension is not None:
       CC.cruiseControl.resume = self.LoC.extension.qualify_resume(
         CC.cruiseControl.resume, preferences=self.vehicle_startup_preferences, inputs=self.longitudinal_inputs
