@@ -35,7 +35,7 @@ class CarController(CarControllerBase):
     apply_torque = 0
     ti_apply_torque = 0
 
-    if CC.latActive:
+    if CC.latActive and CS.lkas_allowed_speed:
       # calculate steer and also set limits due to driver torque
       new_torque = int(round(CC.actuators.torque * self.ccp.STEER_MAX))
       apply_torque = apply_driver_steer_torque_limits(new_torque, self.apply_torque_last,

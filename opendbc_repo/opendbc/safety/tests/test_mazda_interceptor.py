@@ -1,11 +1,13 @@
+import pytest
+
 from opendbc.car.mazda.values import MazdaFlags
 from opendbc.car.structs import CarParams
 from opendbc.safety.tests.common import CANPackerSafety
 from opendbc.safety.tests.libsafety.libsafety_py import libsafety
 
 
-def setup_mode(flags):
-  libsafety.set_alternative_experience(0)
+def setup_mode(flags, experience=0):
+  libsafety.set_alternative_experience(experience)
   assert libsafety.set_safety_hooks(CarParams.SafetyModel.mazda, int(flags)) == 0
   libsafety.init_tests()
   libsafety.set_timer(0)
@@ -49,3 +51,103 @@ def test_contradictory_generation_flags_fail_closed():
   libsafety.set_controls_allowed(True)
   request = CANPackerSafety("mazda_2019").make_can_msg_safety("EPS_LKAS", 1, {"LKAS_REQUEST": 0})
   assert not libsafety.safety_tx_hook(request)
+
+
+@pytest.mark.parametrize("gen,dbc,cruise_bus,off,ready,engaged", [
+  (MazdaFlags.GEN2, "mazda_2019", 0, 0, 1, 2),
+  (MazdaFlags.GEN3, "mazda_2023", 1, 1, 2, 3),
+])
+@pytest.mark.parametrize("manual", [False, True])
+def test_ti2_aol_at_standstill(gen, dbc, cruise_bus, off, ready, engaged, manual):
+  setup_mode(gen | (MazdaFlags.MANUAL_TRANSMISSION if manual else 0), experience=32)
+  packer = CANPackerSafety(dbc)
+  send = packer.make_can_msg_safety
+  libsafety.set_aol_test_heartbeat(True)
+
+  def receive(name, bus, **fields):
+    assert libsafety.safety_rx_hook(send(name, bus, fields))
+
+  receive("BRAKE_PEDAL_SLOW" if gen == MazdaFlags.GEN2 else "BRAKE_PEDAL", 0)
+  receive("ENGINE_DATA", 2)
+  if gen == MazdaFlags.GEN2:
+    receive("SPEED", 2)
+  else:
+    receive("WHEEL_SPEEDS", 0)
+  receive("TI_FEEDBACK", 1)
+  gear_message = "MANUAL_GEAR" if manual else "GEAR"
+  receive(gear_message, 2, GEAR=1)
+  receive("CRUZE_STATE", cruise_bus, CRZ_STATE=off)
+  libsafety.safety_tick()
+  receive("CRUZE_STATE", cruise_bus, CRZ_STATE=off)
+  libsafety.aol_set_host_request(3)
+  steer = send("EPS_LKAS", 1, {"LKAS_REQUEST": 35})
+  accel = send("ACC", 2, {"ACCEL_CMD": 2020})
+  assert not libsafety.safety_tx_hook(steer)
+  receive("CRUZE_STATE", 1 - cruise_bus, CRZ_STATE=ready)
+  assert libsafety.aol_get_permission_mask() == 0
+
+  receive("CRUZE_STATE", cruise_bus, CRZ_STATE=ready)
+  assert not libsafety.get_controls_allowed()
+  assert libsafety.aol_get_permission_mask() == 1
+  assert libsafety.safety_tx_hook(steer)
+  assert not libsafety.safety_tx_hook(accel)
+  assert not libsafety.safety_tx_hook(send("EPS_LKAS", 1, {"LKAS_REQUEST": 8001}))
+  receive("CRUZE_STATE", cruise_bus, CRZ_STATE=engaged)
+  assert libsafety.get_controls_allowed()
+  assert libsafety.aol_get_permission_mask() == (3 if gen == MazdaFlags.GEN2 else 1)
+  assert bool(libsafety.safety_tx_hook(accel)) == (gen == MazdaFlags.GEN2)
+  receive("CRUZE_STATE", cruise_bus, CRZ_STATE=ready)
+  assert libsafety.aol_get_permission_mask() == 1
+  assert not libsafety.safety_tx_hook(accel)
+  receive(gear_message, 2, GEAR=2 if manual else 12)
+  assert libsafety.aol_get_permission_mask() == 0
+  assert not libsafety.safety_tx_hook(steer)
+  receive(gear_message, 2, GEAR=1)
+  assert libsafety.aol_get_permission_mask() == 1
+  receive("CRUZE_STATE", cruise_bus, CRZ_STATE=off)
+  assert not libsafety.safety_tx_hook(steer)
+
+
+@pytest.mark.parametrize("flags", [
+  MazdaFlags.GEN1 | MazdaFlags.TORQUE_INTERCEPTOR | MazdaFlags.NO_FSC,
+  MazdaFlags.GEN1 | MazdaFlags.TORQUE_INTERCEPTOR | MazdaFlags.RADAR_INTERCEPTOR,
+  MazdaFlags.GEN1 | MazdaFlags.RADAR_INTERCEPTOR,
+  MazdaFlags.GEN1 | MazdaFlags.NO_MRCC,
+])
+def test_gen1_interceptor_aol_signal_sources(flags):
+  setup_mode(flags, experience=32)
+  packer = CANPackerSafety("mazda_interceptor_2017")
+  send = packer.make_can_msg_safety
+  libsafety.set_aol_test_heartbeat(True)
+  has_ti = bool(flags & MazdaFlags.TORQUE_INTERCEPTOR)
+  pedal_cruise = bool(flags & (MazdaFlags.RADAR_INTERCEPTOR | MazdaFlags.NO_MRCC))
+  cruise = "PEDALS" if pedal_cruise else "CRZ_CTRL"
+
+  def receive(name, bus=0, **fields):
+    assert libsafety.safety_rx_hook(send(name, bus, fields))
+
+  for name, fields in (("CRZ_BTNS", {}), ("ENGINE_DATA", {"SPEED": 60}),
+                       ("STEER_TORQUE", {"STEER_TORQUE_SENSOR": 0}), ("PEDALS", {}),
+                       ("GEAR", {"GEAR": 4}), ("STEER_RATE", {})):
+    receive(name, **fields)
+  if has_ti:
+    receive("TI_FEEDBACK", 1, STATE=3)
+  else:
+    receive("CAM_LKAS", 2)
+  receive(cruise)
+  libsafety.safety_tick()
+  receive(cruise)
+  libsafety.aol_set_host_request(1)
+  receive("CRZ_CTRL" if pedal_cruise else "PEDALS", 2 if pedal_cruise else 0, CRZ_AVAILABLE=1)
+  assert libsafety.aol_get_permission_mask() == 0
+  receive(cruise, CRZ_AVAILABLE=1)
+  assert libsafety.aol_get_permission_mask() == 1
+  steer = (send("CAM_LKAS2", 1, {"LKAS_REQUEST": 5, "CHKSUM": 5}) if has_ti else
+           send("CAM_LKAS", 0, {"LKAS_REQUEST": 5}))
+  assert libsafety.safety_tx_hook(steer)
+  if has_ti:
+    receive("TI_FEEDBACK", 1, STATE=3, ERROR=1)
+  else:
+    receive("STEER_RATE", LKAS_BLOCK=1)
+  assert libsafety.aol_get_permission_mask() == 0
+  assert not libsafety.safety_tx_hook(steer)

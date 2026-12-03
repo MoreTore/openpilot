@@ -3,6 +3,7 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events, structs, DT_CTRL
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
+from opendbc.car.mazda.stock_aol import qualified
 from opendbc.car.mazda.values import LKAS_LIMITS, MazdaFlags, TIState, InterceptorControllerParams, interceptor_dbc
 
 ButtonType = structs.CarState.ButtonEvent.Type
@@ -25,6 +26,7 @@ class CarState(CarStateBase):
     self.params = InterceptorControllerParams(CP)
 
     self.distance_button = 0
+    self.cancel_button = 0
     self.ti_ramp_down = False
     self.ti_version = 1
     self.ti_state = TIState.RUN
@@ -119,10 +121,7 @@ class CarState(CarStateBase):
     if self.CP.flags & MazdaFlags.RADAR_INTERCEPTOR:
       self.crz_info = copy.copy(cp_cam.vl["CRZ_INFO"])
       self.crz_cntr = copy.copy(cp_cam.vl["CRZ_CTRL"])
-      self.cp_cam = cp_cam
-      ret.cruiseState.enabled = cp.vl["PEDALS"]["ACC_ACTIVE"] == 1
-      ret.cruiseState.available = cp.vl["PEDALS"]["CRZ_AVAILABLE"] == 1
-    elif self.CP.flags & MazdaFlags.NO_MRCC:
+    if self.CP.flags & (MazdaFlags.RADAR_INTERCEPTOR | MazdaFlags.NO_MRCC):
       ret.cruiseState.enabled = cp.vl["PEDALS"]["ACC_ACTIVE"] == 1
       ret.cruiseState.available = cp.vl["PEDALS"]["CRZ_AVAILABLE"] == 1
     else:
@@ -142,7 +141,10 @@ class CarState(CarStateBase):
     # Check if LKAS is disabled due to lack of driver torque when all other states indicate
     # it should be enabled (steer lockout). Don't warn until we actually get lkas active
     # and lose it again, i.e, after initial lkas activation
-    ret.steerFaultTemporary = self.lkas_allowed_speed and lkas_blocked and not self.ti_lkas_allowed
+    if self.CP.flags & MazdaFlags.TORQUE_INTERCEPTOR:
+      ret.steerFaultTemporary = not self.ti_lkas_allowed
+    else:
+      ret.steerFaultTemporary = self.lkas_allowed_speed and lkas_blocked
 
     self.acc_active_last = ret.cruiseState.enabled
 
@@ -150,16 +152,20 @@ class CarState(CarStateBase):
 
     # camera signals
     if not self.CP.flags & MazdaFlags.NO_FSC:
-      ret.invalidLkasSetting = cp_cam.vl["CAM_LANEINFO"]["LANE_LINES"] == 0
       self.lkas_disabled = cp_cam.vl["CAM_LANEINFO"]["LANE_LINES"] == 0 if not self.CP.flags & MazdaFlags.TORQUE_INTERCEPTOR else False
+      ret.invalidLkasSetting = self.lkas_disabled
       self.cam_lkas = cp_cam.vl["CAM_LKAS"]
       self.cam_laneinfo = cp_cam.vl["CAM_LANEINFO"]
       ret.steerFaultPermanent = cp_cam.vl["CAM_LKAS"]["ERR_BIT_1"] == 1 if not self.CP.flags & MazdaFlags.TORQUE_INTERCEPTOR else False
     self.cp_cam = cp_cam
     self.cp = cp
 
-    # TODO: add button types for inc and dec
-    ret.buttonEvents = create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise})
+    prev_cancel_button = self.cancel_button
+    self.cancel_button = cp.vl["CRZ_BTNS"]["CAN_OFF"]
+    ret.buttonEvents = [
+      *(create_button_events(self.cancel_button, prev_cancel_button, {1: ButtonType.cancel}) if qualified(self.CP, marked_only=True) else []),
+      *create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise}),
+    ]
 
     return ret
 
@@ -206,13 +212,15 @@ class CarState(CarStateBase):
       ret.cruiseState.available = (cp.vl["CRUZE_STATE"]["CRZ_STATE"] != 0)
     else:
       ret.cruiseState.speed = cp_body.vl["CRUZE_STATE"]["CRZ_SPEED"] * unit_conversion
-      ret.cruiseState.enabled = (cp_body.vl["CRUZE_STATE"]["CRZ_STATE"] >= 3)
-      ret.cruiseState.available = (cp_body.vl["CRUZE_STATE"]["CRZ_STATE"] >= 2)
+      cruise_state = cp_body.vl["CRUZE_STATE"]["CRZ_STATE"]
+      ret.cruiseState.enabled = cruise_state in (3, 4)
+      ret.cruiseState.available = 2 <= cruise_state <= 4
     ret.steeringAngleDeg = cp.vl["STEER"]["STEER_ANGLE"]
     ret.steeringRateDeg = (ret.steeringAngleDeg - self._prev_steering_angle) / DT_CTRL
     self._prev_steering_angle = ret.steeringAngleDeg
     ret.cruiseState.standstill = ret.standstill if not self.CP.openpilotLongitudinalControl else False
 
+    self.lkas_allowed_speed = True  # TI2 has no speed-based steering lockout.
     self.cp = cp
     self.cp_cam = cp_cam
     self.acc = copy.copy(cp.vl["ACC"])

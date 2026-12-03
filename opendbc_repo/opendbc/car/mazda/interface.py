@@ -107,7 +107,7 @@ class CarInterface(CarInterfaceBase):
 
     eps_swap = candidate == CAR.MAZDA_CX5 and _has_cx5_eps_swap(car_fw)
     # Both low-speed profiles still use the EPS LKAS_BLOCK signal in CarState.
-    if candidate != CAR.MAZDA_CX5_2022 and not eps_swap:
+    if candidate in GEN1 and candidate != CAR.MAZDA_CX5_2022 and not eps_swap:
       ret.minSteerSpeed = LKAS_LIMITS.DISABLE_SPEED * CV.KPH_TO_MS
 
     ret.centerToFront = ret.wheelbase * 0.41
@@ -164,6 +164,7 @@ class CarInterface(CarInterfaceBase):
       ret.deprecated.enableBsm = False
 
     if candidate in GEN3:
+      ret.steerAtStandstill = True
       ret.dashcamOnly = False
       ret.steerActuatorDelay = 0.5
       ret.safetyConfigs[0].safetyParam |= MazdaFlags.GEN3.value
@@ -174,5 +175,7 @@ class CarInterface(CarInterfaceBase):
       ret.dashcamOnly = False
       ret.steerActuatorDelay = 0.335
       ret.safetyConfigs[0].safetyParam |= MazdaFlags.GEN1.value
+    if candidate in (GEN2 | GEN3) and ret.flags & MazdaFlags.MANUAL_TRANSMISSION:
+      ret.safetyConfigs[0].safetyParam |= MazdaFlags.MANUAL_TRANSMISSION.value
 
     return ret

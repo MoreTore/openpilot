@@ -2,6 +2,15 @@
 
 import math
 
+from opendbc.car.common.conversions import Conversions as CV
+from opendbc.car.mazda.values import LKAS_LIMITS, MazdaFlags
+
+
+def steering_advisory_speed(CP) -> float:
+  if CP.brand == 'mazda' and CP.flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3):
+    return LKAS_LIMITS.DISABLE_SPEED * CV.KPH_TO_MS
+  return CP.minSteerSpeed
+
 
 def advisory_eligible(CP, CS, *, active: bool, intent) -> bool:
   armed = intent is not None and intent.allowedLatch and intent.lateralArmed and not intent.pauseLateral
