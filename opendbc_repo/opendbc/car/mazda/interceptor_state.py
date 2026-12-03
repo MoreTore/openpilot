@@ -221,29 +221,13 @@ class CarState(CarStateBase):
 
   @staticmethod
   def get_can_parsers(CP):
-    pt_signals, body_signals, cam_signals = [], [], []
+    cam_signals = []
     if CP.flags & MazdaFlags.GEN1:
-      pt_signals.extend([("ENGINE_DATA", 100), ("PEDALS", 50)])
-      if CP.flags & MazdaFlags.TORQUE_INTERCEPTOR:
-        body_signals.append(("TI_FEEDBACK", 50))
-      else:
-        pt_signals.append(("STEER_TORQUE", 83))
-      if not CP.flags & (MazdaFlags.NO_MRCC | MazdaFlags.RADAR_INTERCEPTOR):
-        pt_signals.append(("CRZ_CTRL", 50))
       cam_signals.append(("CAM_TRAFFIC_SIGNS", 0))
-    else:
-      body_signals.append(("TI_FEEDBACK", 50))
-      cam_signals.append(("ENGINE_DATA", 100))
-      if CP.flags & MazdaFlags.GEN2:
-        pt_signals.extend([("BRAKE_PEDAL", 20), ("CRUZE_STATE", 10)])
-        cam_signals.append(("SPEED", 30))
-      else:
-        pt_signals.extend([("BRAKE_PEDAL", 5), ("WHEEL_SPEEDS", 30)])
-        body_signals.append(("CRUZE_STATE", 10))
 
     dbc = interceptor_dbc(CP)
     return {
-      Bus.pt: CANParser(dbc, pt_signals, 0),
-      Bus.body: CANParser(dbc, body_signals, 1),
+      Bus.pt: CANParser(dbc, [], 0),
+      Bus.body: CANParser(dbc, [], 1),
       Bus.cam: CANParser(dbc, cam_signals, 2),
     }
