@@ -100,7 +100,7 @@ class TestLowSpeedAdvisory(unittest.TestCase):
       self.assertNotIn(EventName.belowSteerSpeed, sample(cp.minSteerSpeed))
       self.assertIn(EventName.belowSteerSpeed, sample(1.))
 
-  def test_ti2_advisory_is_visible_with_lateral_only_armed(self):
+  def test_ti2_has_no_low_speed_warning_in_aol_or_cruise(self):
     from types import SimpleNamespace
     from unittest.mock import patch
 
@@ -117,21 +117,21 @@ class TestLowSpeedAdvisory(unittest.TestCase):
         drive = SelfdriveD(CP=cp)
         drive.is_metric = True
         drive.aol_replay = True
-        drive.aol_last_intent = SimpleNamespace(allowedLatch=True, lateralArmed=True, pauseLateral=False)
         state = structs.CarState.new_message(canValid=True, gearShifter='drive')
         state.cruiseState.available = True
-        for speed, expected in ((0., True), (12.49, True), (12.5, False)):
-          drive.events = Events(drive.events.event_rules)
-          state.vEgo = speed
-          drive._update_car_event_sample(state, state)
-          self.assertEqual(EventName.belowSteerSpeed in drive.events.names, expected)
-          if expected:
-            drive.state_machine.current_alert_types = []
-            drive.update_alerts(state)
-            self.assertIn(ET.WARNING, drive.state_machine.current_alert_types)
-            self.assertEqual(drive.AM.current_alert.alert_text_1, "Steer Assist Unavailable Below 45 km/h")
-            self.assertFalse(drive.events.contains(ET.NO_ENTRY))
-            self.assertFalse(drive.events.contains(ET.SOFT_DISABLE))
+        for active in (False, True):
+          drive.active = active
+          state.cruiseState.enabled = active
+          drive.aol_last_intent = None if active else SimpleNamespace(allowedLatch=True, lateralArmed=True, pauseLateral=False)
+          for speed in (15., 12.49, 0.):
+            with self.subTest(candidate=candidate, active=active, speed=speed):
+              drive.events = Events(drive.events.event_rules)
+              state.vEgo = speed
+              drive._update_car_event_sample(state, state)
+              drive.state_machine.current_alert_types = [ET.WARNING]
+              drive.update_alerts(state)
+              self.assertNotIn(EventName.belowSteerSpeed, drive.events.names)
+              self.assertNotIn('belowSteerSpeed/warning', drive.AM.alerts)
 
   def test_disarmed_crossings_do_not_spend_the_advisory(self):
     owner = LowSpeedAdvisory()

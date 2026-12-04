@@ -10,7 +10,6 @@ from opendbc.car.mazda.values import CAR, interceptor_dbc
 from openpilot.common.params import Params
 from openpilot.starpilot.aol.runtime import ordinary_lateral_requested
 from openpilot.starpilot.car.mazda.aol import native_accepts_cp, policy_for
-from openpilot.starpilot.lateral.low_speed_advisory import steering_advisory_speed
 
 
 def configured(candidate, *options):
@@ -33,7 +32,6 @@ def test_ti2_main_ready_and_engaged_at_low_speed(candidate, bus, states, manual)
   assert not native_accepts_cp(cp, int(config.safetyModel.raw), 0)
   assert policy_for(cp).full_axis_runtime_required == cp.openpilotLongitudinalControl
   assert cp.minSteerSpeed <= 0 and cp.steerAtStandstill
-  assert steering_advisory_speed(cp) == 45 / 3.6
   ci = CarInterface(cp)
   ci.update([])  # Register the signals read by the stock-style parsers.
   pack = CANPacker(interceptor_dbc(cp)).make_can_msg
@@ -82,3 +80,14 @@ def test_gen1_interceptor_cruise_and_steering_sources(options, cruise):
 
 def test_gen1_without_camera_or_interceptor_has_no_aol_actuator():
   assert not qualified(configured(CAR.MAZDA_CX5, "NoFSC"), marked_only=True)
+
+
+def test_fixed_gen2_profile_uses_exact_native_generation():
+  cp = configured(CAR.MAZDA_3_2019)
+  cp.fingerprintSource = "fixed"
+  assert qualified(cp, marked_only=True)
+  cp.safetyConfigs[0].safetyParam = 4
+  assert not qualified(cp, marked_only=True)
+  cp.safetyConfigs[0].safetyParam = 2
+  cp.carFingerprint = CAR.MAZDA_3_2023
+  assert not qualified(cp, marked_only=True)

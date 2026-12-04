@@ -1,14 +1,20 @@
 from opendbc.car import structs
 from opendbc.car.mazda.stock_aol import qualified
+from opendbc.car.mazda.values import MazdaFlags
+from openpilot.cereal import log
 from openpilot.selfdrive.car.cruise import CRUISE_LONG_PRESS
 from openpilot.starpilot.aol.intent import AolCardIntent, AOL_TOGGLE, ButtonType
+
+
+STARTUP_NATIVE_FRESH_NS = 100_000_000
 
 
 class MazdaStockCardIntent(AolCardIntent):
   observe_stock_engagement = True
 
   def __init__(self, cp, settings):
-    super().__init__(settings, explicit_latch=True)
+    self.ti2 = bool(cp.flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3))
+    super().__init__(settings, explicit_latch=True, lkas_button_supported=not self.ti2)
     self.cp = cp
     self.main_seen = False
     self.startup_main_pending = True
@@ -21,6 +27,11 @@ class MazdaStockCardIntent(AolCardIntent):
     self.cancel_held = False
     self.cancel_ticks = 0
 
+  @property
+  def main_action(self):
+    # TI2 derives MAIN from cruise availability and has no mapped MAIN button.
+    return 0 if self.ti2 else super().main_action
+
   def observe_startup_readiness(self, sm, CS, *, native, panda_ready, now_ns, producer):
     from openpilot.starpilot.aol.intent import disarming_fault
     from openpilot.starpilot.aol.runtime import AXIS_MAX_AGE_NS
@@ -32,6 +43,7 @@ class MazdaStockCardIntent(AolCardIntent):
     if CS.steerFaultPermanent or CS.accFaulted:
       self.startup_main_pending = False
       return
+    uses_interceptor = self.ti2 or bool(self.cp.flags & MazdaFlags.TORQUE_INTERCEPTOR)
     try:
       event_ns = int(sm.logMonoTime['onroadEvents'])
       events_current = bool(sm.seen['onroadEvents'] and sm.valid['onroadEvents'] and sm.alive['onroadEvents'] and
@@ -39,12 +51,23 @@ class MazdaStockCardIntent(AolCardIntent):
       events = sm['onroadEvents']
       faults = [event for event in events if disarming_fault([event], CS)]
       if events_current and faults and not availability_only(faults):
-        self.startup_main_pending = False
+        shifting = uses_interceptor and CS.gearShifter == structs.CarState.GearShifter.unknown and all(
+          event.name == log.OnroadEvent.EventName.wrongGear and not event.immediateDisable for event in faults)
+        if not shifting:
+          self.startup_main_pending = False
+        self.startup_binding = None
+        self.startup_main_source_ns = 0
+        return
+      if uses_interceptor and (CS.gearShifter != structs.CarState.GearShifter.drive or CS.brakePressed or CS.gasPressed or
+                  any(event.immediateDisable or event.softDisable for event in events)):
+        self.startup_binding = None
+        self.startup_main_source_ns = 0
         return
       axis = sm['aolAxisState']
       native = (_healthy_transport_native(sm, self.cp, CS, str(axis.sessionId), now_ns, native)
                 if native is not None else None)
       self.startup_native_ready = bool(events_current and panda_ready and native is not None and native.pandaInventory and
+        (not uses_interceptor or 0 <= now_ns - native.observedMonoTime <= STARTUP_NATIVE_FRESH_NS) and
         not native.requestedLateral and not native.lateralAllowed and not native.requestedLongitudinal and not native.longitudinalAllowed and
         all(not slot.controlsAllowed for slot in native.pandaInventory) and
         sm.seen['aolAxisState'] and sm.valid['aolAxisState'] and sm.alive['aolAxisState'] and
@@ -89,7 +112,7 @@ class MazdaStockCardIntent(AolCardIntent):
           self.cancel_held = False
           self.cancel_ticks = 0
       elif event.type in (ButtonType.mainCruise, ButtonType.lkas):
-        action = self.settings.main_action if event.type == ButtonType.mainCruise else self.settings.lkas_action
+        action = self.main_action if event.type == ButtonType.mainCruise else self.lkas_action
         if action == AOL_TOGGLE:
           events.append(structs.CarState.ButtonEvent(**event.to_dict()))
         elif event.pressed:
@@ -116,15 +139,17 @@ class MazdaStockCardIntent(AolCardIntent):
       self.main_neutral = False
     startup_main = False
     if self.startup_main_pending and healthy:
-      eligible = bool(available and not state.cruiseState.enabled and self.settings.enabled and
+      eligible = bool((available or self.ti2) and not state.cruiseState.enabled and self.settings.enabled and
         self.main_action != AOL_TOGGLE and self.lkas_action != AOL_TOGGLE and
         not state.steerFaultPermanent and not state.accFaulted and
         not (self.cancel_held and any(self.settings.cancel_actions)))
       source_ns = kwargs.get('now_ns', 0)
       if not eligible:
         self.startup_main_pending = False
-      elif self.startup_native_ready and kwargs.get('fault_active'):
-        self.startup_main_pending = False
+      elif not available or self.startup_native_ready and kwargs.get('fault_active'):
+        self.startup_main_source_ns = 0
+        if not self.ti2:
+          self.startup_main_pending = False
       elif self.startup_native_ready and self.startup_main_source_ns and source_ns > self.startup_main_source_ns:
         # The first valid sample initializes the transport feedback pipeline.
         # Confirm MAIN on a subsequent fresh sample before admitting startup intent.
@@ -137,6 +162,8 @@ class MazdaStockCardIntent(AolCardIntent):
     if startup_main and not self._fault_inhibit:
       self.allowed_latch = True
       self._last_latch_edge_ns = kwargs.get('now_ns', 0)
+    if self.ti2 and self.allowed_latch:
+      self.startup_main_pending = False
     if not available:
       self.allowed_latch = False
     if self.cancel_held:

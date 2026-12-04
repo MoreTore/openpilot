@@ -587,7 +587,7 @@ class Controls:
       CC.longActive or software_cruise_active, CS, long_plan.aTarget, long_plan.shouldStop, pid_accel_limits, context=longitudinal_context
     )
     actuators.accel = final_output(longitudinal_output)
-    if self.longitudinal_inputs.publish_state or publish_takeoff_state:
+    if self.longitudinal_inputs.publish_state or publish_takeoff_state or getattr(self.LoC, 'mazda_gen2_start', False):
       # Publish the selected launch state to the vehicle controller in this same frame.
       actuators.longControlState = self.LoC.long_control_state
 

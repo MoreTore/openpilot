@@ -430,6 +430,9 @@ class Car:
     put_cache(self.params, "CarParamsCache", self.CP)
     put_cache(self.params, "CarParamsPersistent", self.CP)
 
+    from openpilot.starpilot.car.mazda.ti_startup import request as request_mazda_ti_startup
+    self.mazda_ti_startup_pending = CI is None and not REPLAY and request_mazda_ti_startup(self)
+
     self.controller_cruise_consumer = CruiseActionConsumer()
     self.controller_cruise_sock = messaging.sub_sock('slcAction', conflate=False) if cruise_action_eligible(self.CP) else None
     self.v_cruise_helper = VCruiseHelper(self.CP)
@@ -1951,18 +1954,24 @@ class Car:
 
     initialized = (not any(e.name == EventName.selfdriveInitializing for e in self.sm['onroadEvents']) and
                    self.sm.seen['onroadEvents'])
-    if not self.CP.passive and initialized:
-      self.controls_update(CS, self.sm['carControl'])
-    elif self.ioniq6_startup_keepalive():
-      self.controls_update(CS, self.sm['carControl'], initialize_only=True)
-    elif ((not self.ci_initialized or self.ioniq6_startup_keepalive() or self.gm_startup_keepalive() or self.ev6_startup_keepalive() or
-           self.classic_startup_keepalive() or self.torque_ev_startup_keepalive() or self.mixed_startup_keepalive()) and
-          self.sm.seen['onroadEvents'] and
-          any(e.name == EventName.selfdriveInitializing for e in self.sm['onroadEvents']) and
-          (self.ioniq6_startup_keepalive() or self.gm_startup_keepalive() or
-           (self.aol_replay and native_bootstrap_supported(self.CP)) or self.ev6_startup_keepalive() or
-           self.classic_startup_keepalive() or self.torque_ev_startup_keepalive() or self.mixed_startup_keepalive())):
-      self.controls_update(CS, self.sm['carControl'], initialize_only=True)
+    mazda_ti_waking = False
+    if getattr(self, 'mazda_ti_startup_pending', False):
+      from openpilot.starpilot.car.mazda.ti_startup import advance as advance_mazda_ti_startup
+      mazda_ti_waking = advance_mazda_ti_startup(self, CS, initialized=initialized)
+
+    if not mazda_ti_waking:
+      if not self.CP.passive and initialized:
+        self.controls_update(CS, self.sm['carControl'])
+      elif self.ioniq6_startup_keepalive():
+        self.controls_update(CS, self.sm['carControl'], initialize_only=True)
+      elif ((not self.ci_initialized or self.ioniq6_startup_keepalive() or self.gm_startup_keepalive() or self.ev6_startup_keepalive() or
+             self.classic_startup_keepalive() or self.torque_ev_startup_keepalive() or self.mixed_startup_keepalive()) and
+            self.sm.seen['onroadEvents'] and
+            any(e.name == EventName.selfdriveInitializing for e in self.sm['onroadEvents']) and
+            (self.ioniq6_startup_keepalive() or self.gm_startup_keepalive() or
+             (self.aol_replay and native_bootstrap_supported(self.CP)) or self.ev6_startup_keepalive() or
+             self.classic_startup_keepalive() or self.torque_ev_startup_keepalive() or self.mixed_startup_keepalive())):
+        self.controls_update(CS, self.sm['carControl'], initialize_only=True)
 
     radar_can = self._deferred_radar_can
     self._deferred_radar_can = None

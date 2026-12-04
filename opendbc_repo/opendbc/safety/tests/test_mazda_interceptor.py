@@ -151,3 +151,43 @@ def test_gen1_interceptor_aol_signal_sources(flags):
     receive("STEER_RATE", LKAS_BLOCK=1)
   assert libsafety.aol_get_permission_mask() == 0
   assert not libsafety.safety_tx_hook(steer)
+
+
+@pytest.mark.parametrize("gen,dbc,bus,off,available", [
+  (MazdaFlags.GEN2, "mazda_2019", 0, 0, 1),
+  (MazdaFlags.GEN3, "mazda_2023", 1, 1, 2),
+])
+def test_ti2_startup_can_grant_held_available_after_missing_gear(gen, dbc, bus, off, available):
+  setup_mode(gen, experience=32)
+  pack = CANPackerSafety(dbc).make_can_msg_safety
+
+  def receive(name, src, **fields):
+    assert libsafety.safety_rx_hook(pack(name, src, fields))
+
+  receive("BRAKE_PEDAL_SLOW" if gen == MazdaFlags.GEN2 else "BRAKE_PEDAL", 0)
+  receive("ENGINE_DATA", 2)
+  if gen == MazdaFlags.GEN2:
+    receive("SPEED", 2)
+  else:
+    receive("WHEEL_SPEEDS", 0)
+  receive("TI_FEEDBACK", 1)
+  receive("GEAR", 2, GEAR=1)
+  receive("CRUZE_STATE", bus, CRZ_STATE=off)
+  libsafety.safety_tick()
+  receive("CRUZE_STATE", bus, CRZ_STATE=off)
+
+  # The first AVAILABLE sample arrives before the gear receipt can authorize steering.
+  libsafety.set_timer(310_000)
+  receive("ENGINE_DATA", 2)
+  receive("TI_FEEDBACK", 1)
+  receive("CRUZE_STATE", bus, CRZ_STATE=available)
+  assert libsafety.aol_get_permission_mask() == 0
+  receive("GEAR", 2, GEAR=1)
+  libsafety.set_aol_test_heartbeat(True)
+  libsafety.aol_set_host_request(1)
+  receive("CRUZE_STATE", bus, CRZ_STATE=available)
+  assert libsafety.aol_get_permission_mask() == 0
+  libsafety.set_timer(310_010)
+  libsafety.aol_set_host_request(1)
+  assert libsafety.aol_get_permission_mask() == 1
+  assert not libsafety.get_controls_allowed()
