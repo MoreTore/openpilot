@@ -38,8 +38,11 @@ class CarController(CarControllerBase):
     if CC.latActive and CS.lkas_allowed_speed:
       # calculate steer and also set limits due to driver torque
       new_torque = int(round(CC.actuators.torque * self.ccp.STEER_MAX))
-      apply_torque = apply_driver_steer_torque_limits(new_torque, self.apply_torque_last,
-                                                      CS.out.steeringTorque, self.ccp)
+      driver_torque = CS.out.steeringTorque
+      if self.CP.flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3) and CS.out.steeringPressed and new_torque * driver_torque < 0:
+        # Ramp down opposing assist through the usual TI2 rate limiter.
+        new_torque = 0
+      apply_torque = apply_driver_steer_torque_limits(new_torque, self.apply_torque_last, driver_torque, self.ccp)
       if self.CP.flags & MazdaFlags.TORQUE_INTERCEPTOR:
         apply_torque = 0
         if CS.ti_lkas_allowed:

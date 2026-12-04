@@ -1,9 +1,11 @@
 import pytest
 
-from opendbc.car.mazda.values import MazdaFlags
+from opendbc.car import gen_empty_fingerprint, structs
+from opendbc.car.mazda.interface import CarInterface
+from opendbc.car.mazda.values import CAR, MazdaFlags
 from opendbc.car.structs import CarParams
 from opendbc.safety.tests.common import CANPackerSafety
-from opendbc.safety.tests.libsafety.libsafety_py import libsafety
+from opendbc.safety.tests.libsafety.libsafety_py import libsafety, make_CANPacket
 
 
 def setup_mode(flags, experience=0):
@@ -31,6 +33,42 @@ def test_ti2_checks_steering_and_acceleration_authority():
   assert libsafety.safety_tx_hook(hold)
   excessive = packer.make_can_msg_safety("ACC", 2, {"ACCEL_CMD": 2401})
   assert not libsafety.safety_tx_hook(excessive)
+
+
+@pytest.mark.parametrize("candidate,gen,dbc", [
+  (CAR.MAZDA_3_2019, MazdaFlags.GEN2, "mazda_2019"),
+  (CAR.MAZDA_3_2023, MazdaFlags.GEN3, "mazda_2023"),
+])
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_ti2_yields_to_opposing_driver_at_the_panda_rates(candidate, gen, dbc, direction):
+  setup_mode(gen)
+  libsafety.set_controls_allowed(True)
+  packer = CANPackerSafety(dbc)
+  cp = CarInterface.get_params(candidate, gen_empty_fingerprint(), [], False, False, False)
+  ci = CarInterface(cp)
+  ci.update([])  # Register the signals the Mazda state reader needs.
+  cc = structs.CarControl(latActive=True)
+  cc.actuators.torque = direction * 0.045  # 360 CAN units, well below the static torque cap.
+  step = 0
+
+  def update(driver):
+    nonlocal step
+    step += 1
+    libsafety.set_timer(step * 10_000)
+    feedback = packer.make_can_msg("TI_FEEDBACK", 1, {"STEER_TORQUE_SENSOR": driver})
+    assert libsafety.safety_rx_hook(make_CANPacket(feedback[0], feedback[2], feedback[1]))
+    now_ns = step * 10_000_000
+    ci.update([(now_ns, [feedback])])
+    actuators, messages = ci.CC.update(cc.as_reader(), ci.CS, now_ns)
+    steer, = (make_CANPacket(addr, bus, data) for addr, data, bus in messages if addr == 0x249)
+    assert libsafety.safety_tx_hook(steer)
+    return direction * actuators.torqueOutputCan
+
+  assert [update(0) for _ in range(8)] == list(range(45, 361, 45))
+  assert update(-direction * 1400) == 360
+  assert [update(-direction * 1600) for _ in range(6)] == [280, 200, 120, 40, 0, 0]
+  assert update(0) == 45
+  assert update(direction * 1600) == 90
 
 
 def test_original_ti_requires_ready_feedback_and_disables_stock_torque():
