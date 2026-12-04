@@ -61,12 +61,7 @@ def create_steering_control(packer, CP, frame, apply_torque, lkas, ti_apply_torq
       msgs.append(packer.make_can_msg("CAM_LKAS", 0, values))
 
     if ti_apply_torque is not None:
-      values = {
-          "LKAS_REQUEST"     : ti_apply_torque,
-          "CHKSUM"           : ti_apply_torque,
-          "KEY"              : 3294744160
-      }
-      msgs.append(packer.make_can_msg("CAM_LKAS2", 1, values))
+      msgs.append(create_ti_steering_control(packer, ti_apply_torque))
 
   elif CP.flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3) :
     bus = 1
@@ -78,6 +73,10 @@ def create_steering_control(packer, CP, frame, apply_torque, lkas, ti_apply_torq
     msgs.append(packer.make_can_msg(sig_name, bus, values))
 
   return msgs
+
+def create_ti_steering_control(packer, torque):
+  return packer.make_can_msg("CAM_LKAS2", 1, {"LKAS_REQUEST": torque, "CHKSUM": torque, "KEY": 3294744160})
+
 
 def create_alert_command(packer, cam_msg: dict, ldw: bool, steer_required: bool):
   values = {s: cam_msg[s] for s in [

@@ -1,5 +1,6 @@
 import numpy as np
 import math
+from opendbc.car.mazda.values import MazdaFlags
 from opendbc.car.structs import car
 from openpilot.common.realtime import DT_CTRL
 from openpilot.starpilot.longitudinal.lead_takeoff_preferences import MAX_ACCEL as TAKEOFF_ACCEL_MAX
@@ -42,6 +43,8 @@ def long_control_state_trans(active, long_control_state, should_stop, brake_pres
 class LongControl:
   def __init__(self, CP, startup_preferences=None, *, developer_tuning=None):
     self.CP = CP
+    self.mazda_gen2_start = (CP.brand == 'mazda' and bool(CP.flags & MazdaFlags.GEN2) and
+                             CP.openpilotLongitudinalControl and CP.deprecated.startingState)
     tuning = developer_tuning or {}
     self.max_accel_override = tuning.get("max_accel")
     self.start_accel_override = tuning.get("start_accel")
@@ -85,7 +88,7 @@ class LongControl:
     enabled_takeoff = bool(context.faster_takeoffs and self.takeoff_start is not None)
     ioniq_start = self.extension is not None and self.extension.ioniq6_start is not None
     native_previous = (LongCtrlState.pid if previous_state == LongCtrlState.starting and
-                       (self.takeoff_starting or enabled_takeoff and ioniq_start) else previous_state)
+                       (self.mazda_gen2_start or self.takeoff_starting or enabled_takeoff and ioniq_start) else previous_state)
     native_state = long_control_state_trans(active, native_previous, should_stop,
                                            CS.brakePressed, CS.cruiseState.standstill and
                                            not (self.extension is not None and self.extension.ignore_cruise_standstill))
@@ -94,7 +97,12 @@ class LongControl:
     selected = bool(enabled_takeoff and not owned_start and self.takeoff_start.select(
       active=active, CS=CS, target=a_target, should_stop=should_stop, limits=accel_limits,
       evidence=context.start_evidence, stock_hold_allowed=ioniq_start))
-    if selected:
+    # TI2 needs a release phase before PID takes over, as in Mazda FrogPilot.
+    mazda_starting = (self.mazda_gen2_start and not selected and native_state == LongCtrlState.pid and
+                      previous_state in (LongCtrlState.off, LongCtrlState.stopping, LongCtrlState.starting) and
+                      CS.canValid and not CS.canTimeout and not CS.brakePressed and
+                      not CS.cruiseState.standstill and CS.vEgo <= self.CP.deprecated.vEgoStarting)
+    if selected or mazda_starting:
       native_state = LongCtrlState.starting
     self.long_control_state = native_state
     if self.extension is not None:
@@ -119,6 +127,9 @@ class LongControl:
         output_accel = min(a_target, 0.0)
       self.reset(reset_start=False)
 
+    elif mazda_starting and self.long_control_state == LongCtrlState.starting:
+      self.reset()
+      output_accel = self.CP.deprecated.startAccel
     elif self.long_control_state == LongCtrlState.starting and self.extension is not None and self.extension.starting:
       output_accel = self.extension.starting_output(self.pid, a_target, accel_limits, context)
 

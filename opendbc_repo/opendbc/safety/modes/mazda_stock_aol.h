@@ -172,11 +172,16 @@ static void mazda_aol_cruise(bool available, bool engaged) {
       mazda_aol_clear();
     } else if (!acc_main_on) {
       mazda_aol_clear();
-      mazda_aol_startup_pending = false;
+      // A TI2 can report OFF while the rest of its CAN inputs are coming up.
+      // Keep the one-time startup path until it observes an engagement or grants LAT.
+      if (!mazda_aol_ti2) {
+        mazda_aol_startup_pending = false;
+      }
       mazda_aol_neutral = true;
     } else if (mazda_aol_startup_pending && engaged) {
       mazda_aol_startup_pending = false;
     } else if (mazda_aol_startup_pending && mazda_aol_lateral_ready() && !brake_pressed && !gas_pressed &&
+               (!mazda_aol_ti2 || !mazda_aol_neutral) &&
                ((aol_host_axis_mask & 1U) != 0U) &&
                (safety_get_ts_elapsed(microsecond_timer_get(), aol_host_request_ts) <= AOL_HOST_REQUEST_TIMEOUT_US)) {
       // Dom follows fresh MAIN at boot. Wait through physical restrictions,

@@ -1,5 +1,5 @@
 from opendbc.car import structs
-from opendbc.car.mazda.values import CAR, MazdaFlags
+from opendbc.car.mazda.values import CAR, GEN1, GEN2, GEN3, MazdaFlags
 
 CARS = frozenset((CAR.MAZDA_CX5, CAR.MAZDA_CX5_2022, CAR.MAZDA_CX9_2021))
 
@@ -14,20 +14,26 @@ def native_param_supported(param):
 
 def qualified(cp, *, marked_only=False):
   if (cp.brand != "mazda" or cp.passive or cp.notCar or cp.dashcamOnly or not cp.pcmCruise or
-      cp.fingerprintSource == structs.CarParams.FingerprintSource.fixed or len(cp.safetyConfigs) != 1 or
+      len(cp.safetyConfigs) != 1 or
       cp.alternativeExperience not in ((32,) if marked_only else (0, 32))):
     return False
   config = cp.safetyConfigs[0]
   param = int(config.safetyParam)
   if config.safetyModel != structs.CarParams.SafetyModel.mazda or not native_param_supported(param):
     return False
+  fixed = cp.fingerprintSource == structs.CarParams.FingerprintSource.fixed
   if param == 0:
-    return (cp.carFingerprint in CARS and int(cp.flags) == int(MazdaFlags.GEN1) and
+    return (not fixed and cp.carFingerprint in CARS and int(cp.flags) == int(MazdaFlags.GEN1) and
             cp.transmissionType != structs.CarParams.TransmissionType.manual and not cp.openpilotLongitudinalControl)
   expected = int(cp.flags)
   if expected & MazdaFlags.GEN1:
     expected &= ~int(MazdaFlags.MANUAL_TRANSMISSION)
-  return param == expected
+    return (cp.carFingerprint in GEN1 and param == expected and
+            (not fixed or bool(expected & MazdaFlags.TORQUE_INTERCEPTOR)))
+  # A manually selected TI2 uses the same parser and native CAN checks as its
+  # automatically identified counterpart. Require the exact generation.
+  candidates = GEN2 if expected & MazdaFlags.GEN2 else GEN3
+  return param == expected and cp.carFingerprint in candidates
 
 
 def temporary_restriction(cp, state):

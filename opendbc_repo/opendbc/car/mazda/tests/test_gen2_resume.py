@@ -8,7 +8,7 @@ from openpilot.cereal import messaging
 from openpilot.common.params import Params
 from openpilot.common.prefix import OpenpilotPrefix
 from openpilot.selfdrive.controls.controlsd import Controls
-from openpilot.selfdrive.controls.lib.longcontrol import LongCtrlState
+from openpilot.selfdrive.controls.lib.longcontrol import LongControl, LongCtrlState
 
 
 def test_gen2_releases_hold_from_the_plan_with_longitudinal_active(monkeypatch):
@@ -23,6 +23,7 @@ def test_gen2_releases_hold_from_the_plan_with_longitudinal_active(monkeypatch):
     now = 3_000_000_000
     monkeypatch.setattr("openpilot.starpilot.longitudinal.inputs.clock_pair_ns", lambda: (now, now))
     controls.longitudinal_inputs.resume_sources_current()  # Establish the current clock pair.
+    longitudinal_control = LongControl(cp)
     out = structs.CarState(canValid=True, standstill=True, gearShifter="drive")
     out.cruiseState.available = out.cruiseState.enabled = True
     assert cp.openpilotLongitudinalControl and not out.cruiseState.standstill
@@ -47,7 +48,8 @@ def test_gen2_releases_hold_from_the_plan_with_longitudinal_active(monkeypatch):
       controls.sm.update_msgs(now / 1e9, [msg.as_reader() for msg in (device, state, plan)])
 
       cc = structs.CarControl(enabled=True, longActive=longitudinal)
-      cc.actuators.longControlState = LongCtrlState.stopping if stop else LongCtrlState.pid
+      cc.actuators.accel = float(longitudinal_control.update(longitudinal, out, -0.5 if stop else 0.3, stop, (-3.5, 2.0)))
+      cc.actuators.longControlState = longitudinal_control.long_control_state
       controls.publish(cc, messaging.new_message("controlsState").controlsState.lateralControlState.init("torqueState"))
       _, messages = controller.update(cc.as_reader(), cs, now)
       controller.frame += 1  # Sample each 50 Hz ACC transmission.
@@ -59,7 +61,17 @@ def test_gen2_releases_hold_from_the_plan_with_longitudinal_active(monkeypatch):
     controller.frame = 200  # The hold delay has elapsed.
     assert frame(stop=True) == (False, 1, 0)
     assert frame() == (True, 0, 1)
+    assert longitudinal_control.long_control_state == LongCtrlState.starting
+    assert parser.vl["ACC"]["ACCEL_CMD"] == 2000
+    assert frame() == (True, 0, 1)
+    assert longitudinal_control.long_control_state == LongCtrlState.starting
+    out.vEgo, out.standstill = 0.25, False
+    assert frame() == (False, 0, 1)  # Keep the existing RESUME pulse while the car rolls.
+    assert longitudinal_control.long_control_state == LongCtrlState.pid
+    out.vEgo, out.standstill = 0.0, True
+    controller.hold_delay_frame -= 50  # Restage a held stop.
     assert frame(stop=True) == (False, 1, 0)
+    assert longitudinal_control.long_control_state == LongCtrlState.stopping
     assert frame(throttle=False) == (False, 1, 0)
     assert frame(fcw=True) == (False, 1, 0)
     assert frame(fresh=False) == (False, 1, 0)
