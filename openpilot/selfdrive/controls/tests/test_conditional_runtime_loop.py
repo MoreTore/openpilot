@@ -395,6 +395,55 @@ class TestConditionalRuntimeLoop(unittest.TestCase):
       self.assertIs(known.projected.scene.launch_candidate, False)
       self.assertIsNone(unknown.projected.scene.launch_candidate)
 
+  def test_cem_light_approach_never_publishes_positive_acceleration(self):
+    cp = CarInterface.get_non_essential_params(CAR.HONDA_CIVIC)
+    planner = LongitudinalPlanner(cp, init_v=15.0, init_a=.5)
+    with tempfile.TemporaryDirectory() as directory:
+      params = Params(directory)
+      saved = SavedPreferences(mode=ModeChoice.CEM, cem=CEMOptions(stop_lights=True, model_stop_s=7.5))
+      params.put(DOCUMENT_KEY, json.loads(encode_preferences(saved)), block=True)
+      owner = ConditionalPlannerHost(params)
+      sm = FakeSubMaster(serialized_scene(horizon=40, lead_present=False), MONO - 5_000_000)
+      sm.payloads['vehicleParameters'] = messaging.new_message('vehicleParameters', valid=True).vehicleParameters
+      owner.sample(sm, cp, planner, now_mono_ns=MONO, now_boot_ns=BOOT, sample_skew_ns=1000, drive_id=MONO)
+      try:
+        for tick in range(1, 30):
+          age = tick * 50_000_000
+          stamp = MONO + age
+          sm.stamp(stamp)
+          sm.payloads.update(serialized_scene(stamp=BOOT + age, horizon=40, lead_present=False))
+          model = sm['modelV2'].as_builder()
+          model.action.shouldStop = False
+          model.action.desiredAcceleration = .8
+          sm.payloads['modelV2'] = model.as_reader()
+          planner.update(sm)
+          proposal, snapshot = owner.sample(sm, cp, planner, now_mono_ns=stamp + 1_000_000,
+                                            now_boot_ns=BOOT + age + 1_000_000, sample_skew_ns=1000, drive_id=MONO)
+          event = owner.status.attach(None, proposal, snapshot, now_ns=stamp + 1_000_000,
+                                      drive_id=MONO, model_ns=stamp, car_state_ns=stamp)
+          receipt = event.slcState.conditionalMode
+          if receipt.hasOverride and receipt.reason == 'cem_stop':
+            break
+        else:
+          self.fail("No stoplight-triggered end-to-end proposal")
+
+        self.assertFalse(sm['selfdriveState'].experimentalMode)  # selfdrived has not consumed the proposal yet.
+        self.assertGreater(planner.output_a_target, 0.)
+        plannerd.apply_conditional_stop_approach(planner, sm['carState'], proposal, receipt)
+        self.assertEqual(planner.output_a_target, 0.)
+        self.assertFalse(planner.output_should_stop)
+
+        planner.output_a_target = -.7
+        plannerd.apply_conditional_stop_approach(planner, sm['carState'], proposal, receipt)
+        self.assertEqual(planner.output_a_target, -.7)
+        planner.output_a_target = .6
+        vehicle = sm['carState'].as_builder()
+        vehicle.gasPressed = True
+        plannerd.apply_conditional_stop_approach(planner, vehicle, proposal, receipt)
+        self.assertEqual(planner.output_a_target, .6)
+      finally:
+        owner.close()
+
   def test_current_configuration_and_explicitly_disabled_scene_owners(self):
     cp = CarInterface.get_non_essential_params(CAR.HONDA_CIVIC)
     planner = LongitudinalPlanner(cp, init_v=15.0)

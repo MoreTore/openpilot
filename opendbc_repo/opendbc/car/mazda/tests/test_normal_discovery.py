@@ -17,7 +17,8 @@ def legacy_frames():
 
 @pytest.mark.parametrize('layout', ['normal', 'missing_camera', 'camera_echo', 'wrong_dlc'])
 @pytest.mark.parametrize('observed_engine', [True, False])
-def test_legacy_mazda_discovery_selects_normal_wiring_and_requires_firmware(layout, observed_engine):
+def test_legacy_mazda_discovery_selects_normal_wiring_and_requires_firmware(layout, observed_engine, monkeypatch):
+  monkeypatch.delenv('SKIP_FW_QUERY', raising=False)
   frames = legacy_frames()
   if layout != 'normal':
     frame = frames.pop()

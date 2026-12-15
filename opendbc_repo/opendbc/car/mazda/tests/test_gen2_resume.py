@@ -106,3 +106,87 @@ def test_gen2_panda_requires_longitudinal_permission_for_resume(experience):
   assert libsafety.safety_tx_hook(resume)
   assert libsafety.safety_rx_hook(make("BRAKE_PEDAL_SLOW", 0, {"BRAKE_PEDAL_PRESSED": 1}))
   assert not libsafety.safety_tx_hook(resume)
+
+
+@pytest.mark.parametrize("target,raw", [(0.0, 2000), (-1.0, 1800)])
+def test_gen2_e2e_coast_or_brake_overrides_positive_stock_acc(target, raw):
+  with OpenpilotPrefix():
+    Params().put_bool("BlendedACC", True, block=True)
+    cp = CarInterface.get_params(CAR.MAZDA_3_2019, gen_empty_fingerprint(), [], False, False, False)
+    ci = CarInterface(cp)
+    parser = CANParser("mazda_2019", [("ACC", 0)], 2)
+    cc = structs.CarControl(longActive=True)
+    cc.actuators.accel = target
+
+    for frame in range(3):
+      ci.CC.frame = frame * 2
+      now = 1_000_000_000 + frame * 20_000_000
+      ci.CS.acc = {"ACCEL_CMD": 2300, "ACC_ENABLED": 1, "HOLD": 0, "RESUME": 0}
+      ci.CC.experimental_mode = frame > 0
+      _, messages = ci.CC.update(cc.as_reader(), ci.CS, now)
+      parser.update([(now, messages)])
+      assert parser.vl["ACC"]["ACCEL_CMD"] == (2300 if frame == 0 else raw)
+
+
+@pytest.mark.parametrize("gen1", [False, True])
+def test_blended_acc_mode_changes_reset_outgoing_command(gen1):
+  with OpenpilotPrefix():
+    params = Params()
+    params.put_bool("BlendedACC", True, block=True)
+    params.put_bool("RadarInterceptorEnabled", gen1, block=True)
+    model = CAR.MAZDA_CX5 if gen1 else CAR.MAZDA_3_2019
+    cp = CarInterface.get_params(model, gen_empty_fingerprint(), [], False, False, False)
+    ci = CarInterface(cp)
+    ci.update([])
+    ci.CS.out = structs.CarState(standstill=False, vEgo=15.)
+    dbc, msg, bus, neutral, scale = (("mazda_interceptor_2017", "CRZ_INFO", 0, 0, 1150) if gen1 else
+                                     ("mazda_2019", "ACC", 2, 2000, 200))
+    parser = CANParser(dbc, [(msg, 0)], bus)
+    cc = structs.CarControl(longActive=True)
+    ci.CC.frame = 2
+
+    def command(experimental, target, stock=300, stopping=False):
+      cc.actuators.accel = target
+      cc.actuators.longControlState = "stopping" if stopping else "pid"
+      ci.CC.experimental_mode = experimental
+      raw = neutral + stock
+      if gen1:
+        ci.CS.crz_info = {"ACCEL_CMD": raw}
+      else:
+        ci.CS.acc = {"ACCEL_CMD": raw, "ACC_ENABLED": 1, "HOLD": 0, "RESUME": 0}
+      for tick in range(2):
+        now = 1_000_000_000 + ci.CC.frame * 10_000_000
+        _, messages = ci.CC.update(cc.as_reader(), ci.CS, now)
+        if tick == 0:
+          assert any(m[0] == parser.dbc.name_to_msg[msg].address and m[2] == bus for m in messages)
+          parser.update([(now, messages)])
+      assert (ci.CS.crz_info if gen1 else ci.CS.acc)["ACCEL_CMD"] == raw
+      return parser.vl[msg]["ACCEL_CMD"] - neutral
+
+    assert command(False, .1) == 300
+    assert command(True, .1) == pytest.approx(.1 * scale, abs=1)
+    assert command(False, .1, stock=-100) == -100
+    assert command(True, -.5) == -.5 * scale
+    for _ in range(25):
+      assert command(False, -.5) == -.5 * scale
+    for _ in range(25):
+      assert command(False, .2, stopping=True) <= 0
+    assert command(True, 0.) == 0
+    for _ in range(25):
+      assert command(False, 0.) == 0
+    assert command(False, .2) > 0
+    assert command(True, .1, stopping=True) == 0
+    assert command(False, .1, stopping=True) == 0
+    assert command(True, -.5) == -.5 * scale
+    assert command(False, -.5, stock=-650) == -650
+    assert command(True, -.5) == -.5 * scale
+    # The Gen 2 wire command is bounded below by 1300 (neutral is 2000).
+    assert command(False, -.5, stock=-800) == (-800 if gen1 else -700)
+    params.put_bool("BlendedACC", False, block=True)
+    assert command(False, .1) == pytest.approx(.1 * scale, abs=1)
+    params.put_bool("BlendedACC", True, block=True)
+    assert command(False, .1, stock=100) == 100
+    cc.longActive = False
+    assert command(False, .1) == 0
+    cc.longActive = True
+    assert command(False, .1, stock=150) == 150

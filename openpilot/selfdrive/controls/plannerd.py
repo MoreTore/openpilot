@@ -30,7 +30,7 @@ from openpilot.starpilot.curve_speed.status import StatusPublisher as CurveStatu
 from openpilot.starpilot.model_geometry import road_curvature
 from openpilot.starpilot.conditional_mode.planner_host import ConditionalPlannerHost
 from openpilot.starpilot.conditional_mode.runtime_settings import ConditionalSettingsOwner
-from openpilot.starpilot.conditional_mode.policy import ModeChoice
+from openpilot.starpilot.conditional_mode.policy import ModeChoice, Reason
 from openpilot.starpilot.conditional_mode.projection import ConditionalOwnerContext, ObservedBool
 from openpilot.starpilot.conditional_mode.traffic import TrafficOwner, TrafficVerdict
 from openpilot.starpilot.controllers.coast import CoastRuntime
@@ -151,6 +151,17 @@ def conditional_handoff_for_frame(host: ConditionalPlannerHost | None, sm, CP, n
       verdict.selection.choice not in (ModeChoice.CEM, ModeChoice.CCM)):
     return None
   return snapshot.owner_token, snapshot.revision, drive_id, verdict.selection.choice.value
+
+
+def apply_conditional_stop_approach(planner, vehicle, proposal, receipt):
+  if (receipt.hasOverride and receipt.experimental and proposal.choice is ModeChoice.CEM and
+      proposal.decision.reason is Reason.CEM_STOP and proposal.projected.scene.stop_light_detected is True and
+      not vehicle.standstill and not vehicle.gasPressed and not vehicle.brakePressed):
+    # The mode proposal reaches selfdrived after this update. Withhold positive
+    # acceleration on the same frame and leave braking to the native plan.
+    if planner.output_a_target > 0.:
+      planner.v_desired_filter.x = max(0., planner.v_desired_filter.x - planner.dt * planner.output_a_target / 2.)
+      planner.output_a_target = 0.
 
 
 def apply_conditional_stop_hold(host, planner, sm, CP, now_ns: int, drive_id: int, *, now_boot_ns: int | None = None, sample_skew_ns: int = 0) -> bool:
@@ -605,6 +616,7 @@ def starpilot_main():
               drive_id=current_start_ns, model_ns=int(sm.logMonoTime['modelV2']),
               car_state_ns=int(sm.logMonoTime['carState']),
             )
+            apply_conditional_stop_approach(longitudinal_planner, sm['carState'], proposal, planner_status.slcState.conditionalMode)
         apply_conditional_stop_hold(conditional_host, longitudinal_planner, sm, CP,
                                     clock_pair[0] if clock_pair is not None else now_ns, current_start_ns,
                                     now_boot_ns=clock_pair[1] if clock_pair is not None else None,

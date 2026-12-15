@@ -4,14 +4,14 @@ import pytest
 from opendbc.can import CANPacker
 from opendbc.car import Bus, gen_empty_fingerprint
 from opendbc.car.mazda.interface import CarInterface
-from opendbc.car.mazda.values import CAR, DBC
+from opendbc.car.mazda.values import CAR, DBC, GEN1, GEN2, GEN3, MazdaFlags
 from opendbc.car.mazda.tests.test_stock_startup import complete_frames, exercise_startup
 from openpilot.starpilot.car.mazda import dashboard
 
 SUPPORTED = (CAR.MAZDA_CX5, CAR.MAZDA_CX5_2022, CAR.MAZDA_CX9_2021)
 
 
-@pytest.mark.parametrize('identity', list(CAR))
+@pytest.mark.parametrize('identity', sorted(GEN1))
 @pytest.mark.parametrize('alpha,release', ((False, False), (True, False), (False, True), (True, True)))
 def test_all_factory_variants_preserve_stock_ownership(identity, alpha, release):
   cp = CarInterface.get_params(identity, gen_empty_fingerprint(), [], alpha, release, False)
@@ -95,8 +95,8 @@ def test_composition_preserves_other_evidence(age, health, monkeypatch):
   assert message.starpilotCarState.dashboardStopSign == int(valid)
 
 
-@pytest.mark.parametrize('identity', list(CAR))
-def test_all_six_dom_dashboard_identities_observe_without_new_actuation(identity, monkeypatch):
+@pytest.mark.parametrize('identity', sorted(GEN1))
+def test_gen1_dashboard_identities_observe_without_new_actuation(identity, monkeypatch):
   cp = CarInterface.get_params(identity, gen_empty_fingerprint(), [], False, False, False)
   ci = CarInterface(cp)
   before = cp.to_dict()
@@ -116,3 +116,16 @@ def test_all_six_dom_dashboard_identities_observe_without_new_actuation(identity
   assert cp.to_dict() == before
   assert cp.dashcamOnly is (identity not in SUPPORTED)
   assert cp.pcmCruise and not cp.openpilotLongitudinalControl
+
+
+@pytest.mark.parametrize('identity', sorted(GEN2 | GEN3))
+@pytest.mark.parametrize('alpha,release', ((False, False), (True, False), (False, True), (True, True)))
+def test_newer_mazdas_use_their_generation_specific_controller(identity, alpha, release):
+  cp = CarInterface.get_params(identity, gen_empty_fingerprint(), [], alpha, release, False)
+  generation = MazdaFlags.GEN2 if identity in GEN2 else MazdaFlags.GEN3
+  assert not cp.dashcamOnly and cp.mass > 1000
+  assert cp.openpilotLongitudinalControl is (identity in GEN2)
+  assert cp.steerActuatorDelay == pytest.approx(0.5) and cp.steerLimitTimer == pytest.approx(0.8)
+  assert len(cp.safetyConfigs) == 1 and cp.safetyConfigs[0].safetyParam == generation.value
+  assert type(CarInterface(cp).CC).__module__ == 'opendbc.car.mazda.interceptor_controller'
+  assert 'SPEED' not in CANPacker(DBC[identity][Bus.pt]).dbc.name_to_msg['ENGINE_DATA'].sigs

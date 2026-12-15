@@ -91,3 +91,17 @@ def test_fixed_gen2_profile_uses_exact_native_generation():
   cp.safetyConfigs[0].safetyParam = 2
   cp.carFingerprint = CAR.MAZDA_3_2023
   assert not qualified(cp, marked_only=True)
+
+
+@pytest.mark.parametrize("torque,stock,pressed", [(8, 0, True), (-8, 0, True), (0, 25, False), (6, -25, False)])
+def test_gen1_torque_feedback_is_not_overwritten_by_stock_sensor(torque, stock, pressed):
+  # mazda-frogpilot f0526a2c13: stock STEER_TORQUE must not replace TI feedback.
+  cp = configured(CAR.MAZDA_CX5, "TorqueInterceptorEnabled")
+  ci = CarInterface(cp)
+  ci.update([])
+  pack = CANPacker(interceptor_dbc(cp)).make_can_msg
+  frames = [pack("TI_FEEDBACK", 1, {"STATE": 3, "TI_TORQUE_SENSOR": torque}),
+            pack("STEER_TORQUE", 0, {"STEER_TORQUE_SENSOR": stock})]
+  state = ci.update([(10_000_000, frames)])
+  assert state.steeringTorque == torque
+  assert state.steeringPressed is pressed

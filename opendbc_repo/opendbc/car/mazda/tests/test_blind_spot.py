@@ -3,7 +3,7 @@ import unittest
 from opendbc.can import CANPacker
 from opendbc.car import Bus, gen_empty_fingerprint
 from opendbc.car.mazda.interface import CarInterface
-from opendbc.car.mazda.values import CAR, DBC
+from opendbc.car.mazda.values import CAR, DBC, GEN1
 
 
 class TestMazdaBlindSpot(unittest.TestCase):
@@ -11,7 +11,9 @@ class TestMazdaBlindSpot(unittest.TestCase):
     for model in CAR:
       with self.subTest(model=model):
         cp = CarInterface.get_params(model, gen_empty_fingerprint(), [], False, False, False)
-        self.assertTrue(cp.deprecated.enableBsm)
+        self.assertEqual(cp.deprecated.enableBsm, model in GEN1)
+        if model not in GEN1:
+          continue
         interface = CarInterface(cp)
         packer = CANPacker(DBC[model][Bus.pt])
         for frame, (left, right) in enumerate(((0, 0), (1, 0), (0, 1), (1, 1), (0, 0)), 1):

@@ -25,9 +25,35 @@ class CarController(CarControllerBase):
     self.hold_delay_frame = 0
     self.resume_timer_frame = -50
     self.acc_filter = FirstOrderFilter(0.0, .1, DT_CTRL, initialized=False)
-    self.long_active_last = False
+    self.blend_source = None
+    self.stop_handoff = False
     self.experimental_mode = False
     self.params = Params()
+
+  def _accel_command(self, CC, stock, requested, neutral):
+    if not CC.longActive or not self.params.get_bool("BlendedACC"):
+      self.blend_source = None
+      self.stop_handoff = False
+      return requested if CC.longActive else neutral
+
+    stopping = CC.actuators.longControlState == LongCtrlState.stopping
+    if self.blend_source != self.experimental_mode:
+      # Seed the filter from the new source, never the previous controller.
+      self.acc_filter.initialized = False
+      self.stop_handoff = self.blend_source is True and not self.experimental_mode
+      self.blend_source = self.experimental_mode
+
+    # Stock ACC may still request acceleration when the stop detector clears.
+    # Keep the more restrictive request until the plan allows acceleration.
+    if not stopping and requested > neutral:
+      self.stop_handoff = False
+    target = requested if self.experimental_mode else stock
+    if stopping or self.stop_handoff:
+      target = min(target, requested, neutral)
+    output = self.acc_filter.update(target)
+    if target <= neutral < output:
+      self.acc_filter.x = output = target
+    return output
 
   def update(self, CC, CS, now_nanos):
     can_sends = []
@@ -87,46 +113,18 @@ class CarController(CarControllerBase):
         else:
           self.hold_timer_frame = self.frame
 
-          stock_acc = CS.crz_info["ACCEL_CMD"]
-          op_acc = CC.actuators.accel * 1150
-          op_acc = max(-1000, min(op_acc, 1000))
-
-          if self.params.get_bool("BlendedACC"):
-            if CC.longActive:
-              if not self.long_active_last:
-                self.acc_filter.initialized = False
-              target_acc = op_acc if self.experimental_mode else stock_acc
-              acc_output = self.acc_filter.update(target_acc)
-            else:
-              acc_output = stock_acc
-          else:
-            acc_output = op_acc
-
-          acc_output = max(-1000, min(acc_output, 1000))
-          CS.crz_info["ACCEL_CMD"] = acc_output
-
+        op_acc = np.clip(CC.actuators.accel * 1150, -1000, 1000)
+        command = self._accel_command(CC, CS.crz_info["ACCEL_CMD"], op_acc, 0)
         if self.frame % 2 == 0:
-          if not CC.longActive:
-            CS.crz_info["ACCEL_CMD"] = 0
-          can_sends.extend(mazdacan.create_radar_command(self.packer, self.frame, CC.longActive, CS, hold))
+          command = np.clip(command, -1000, 0 if CS.out.standstill else 1000)
+          can_sends.extend(mazdacan.create_radar_command(self.packer, self.frame, CC.longActive, CS, hold, command))
 
     elif self.CP.flags & MazdaFlags.GEN2:
+      acc = CS.acc
       if self.CP.openpilotLongitudinalControl:
-        stock_acc = CS.acc["ACCEL_CMD"]
         op_acc = np.clip((CC.actuators.accel * 200) + 2000, 1300, 2400)
-
-        if self.params.get_bool("BlendedACC"):
-          if CC.longActive:
-            if not self.long_active_last:
-              self.acc_filter.initialized = False
-            target_acc = op_acc if self.experimental_mode else stock_acc
-            acc_output = self.acc_filter.update(target_acc)
-          else:
-            acc_output = stock_acc
-        else:
-          acc_output = op_acc if CC.longActive else stock_acc
-
-        CS.acc["ACCEL_CMD"] = np.clip(acc_output, 1300, 2400) if CC.longActive else 2000
+        command = self._accel_command(CC, CS.acc["ACCEL_CMD"], op_acc, 2000)
+        acc = {**CS.acc, "ACCEL_CMD": np.clip(command, 1300, 2400)}
 
       if not CC.longActive or CS.out.brakePressed:
         self.resume_timer_frame = -50
@@ -146,7 +144,7 @@ class CarController(CarControllerBase):
             hold = self.frame - self.hold_timer_frame < 600
 
         resume = self.frame - self.resume_timer_frame < 50
-        can_sends.append(mazdacan.create_acc_cmd(self.packer, CS.acc, hold and CC.longActive, resume and CC.longActive))
+        can_sends.append(mazdacan.create_acc_cmd(self.packer, acc, hold and CC.longActive, resume and CC.longActive))
 
     # send steering command
     can_sends.extend(mazdacan.create_steering_control(
@@ -161,6 +159,5 @@ class CarController(CarControllerBase):
       new_actuators.torque = apply_torque / self.ccp.STEER_MAX
       new_actuators.torqueOutputCan = apply_torque
 
-    self.long_active_last = CC.longActive
     self.frame += 1
     return new_actuators, can_sends
