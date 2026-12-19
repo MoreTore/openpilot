@@ -181,7 +181,7 @@ static bool mazda_interceptor_tx(const CANPacket_t *msg) {
 #ifdef TI2_OBSERVATION_H
     .max_rate_up = study_build_bound(),
 #else
-    .max_rate_up = 45,
+    .max_rate_up = 40,
 #endif
     .max_rate_down = 80, .max_rt_delta = 1688,
     .driver_torque_multiplier = 1, .driver_torque_allowance = 1400, .type = TorqueDriverLimited,

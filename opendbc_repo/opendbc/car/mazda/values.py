@@ -74,7 +74,7 @@ class InterceptorControllerParams:
                                        STEER_DRIVER_ALLOWANCE=15, STEER_DRIVER_MULTIPLIER=1, STEER_DRIVER_FACTOR=1)
     if CP.flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3):
       self.STEER_MAX = 8000
-      self.STEER_DELTA_UP = 45              # torque increase per refresh
+      self.STEER_DELTA_UP = 40              # TI2 cap, 4 counts/ms at 100 Hz
       self.STEER_DELTA_DOWN = 80            # torque decrease per refresh
       self.STEER_DRIVER_ALLOWANCE = 1400     # allowed driver torque before start limiting
       self.STEER_DRIVER_MULTIPLIER = 1      # weight driver torque

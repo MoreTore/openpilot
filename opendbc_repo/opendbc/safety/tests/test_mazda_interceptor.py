@@ -64,11 +64,22 @@ def test_ti2_yields_to_opposing_driver_at_the_panda_rates(candidate, gen, dbc, d
     assert libsafety.safety_tx_hook(steer)
     return direction * actuators.torqueOutputCan
 
-  assert [update(0) for _ in range(8)] == list(range(45, 361, 45))
+  assert [update(0) for _ in range(9)] == list(range(40, 361, 40))
   assert update(-direction * 1400) == 360
   assert [update(-direction * 1600) for _ in range(6)] == [280, 200, 120, 40, 0, 0]
-  assert update(0) == 45
-  assert update(direction * 1600) == 90
+  assert update(0) == 40
+  assert update(direction * 1600) == 80
+
+
+@pytest.mark.parametrize("gen,dbc", [(MazdaFlags.GEN2, "mazda_2019"), (MazdaFlags.GEN3, "mazda_2023")])
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_ti2_panda_build_cap(gen, dbc, direction):
+  packer = CANPackerSafety(dbc)
+  for delta, allowed in ((40, True), (41, False)):
+    setup_mode(gen)
+    libsafety.set_controls_allowed(True)
+    request = packer.make_can_msg_safety("EPS_LKAS", 1, {"LKAS_REQUEST": direction * delta})
+    assert bool(libsafety.safety_tx_hook(request)) == allowed
 
 
 def test_original_ti_requires_ready_feedback_and_disables_stock_torque():

@@ -30,7 +30,7 @@ static int study_build_bound(void) {
   int low = 0;
   int high = 0;
   if (!gen2 || !study_fresh) {
-    return 45;
+    return 40;
   }
   (void)study_reaches(study_position, -8000, &low);
   (void)study_reaches(study_position, 8000, &high);

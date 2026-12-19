@@ -1,3 +1,5 @@
+from copy import copy
+
 import numpy as np
 
 from opendbc.can import CANPacker
@@ -12,6 +14,17 @@ from openpilot.common.params import Params
 
 VisualAlert = structs.CarControl.HUDControl.VisualAlert
 LongCtrlState = structs.CarControl.Actuators.LongControlState
+
+# Same inclusive torque bands and counts per ms as TI2's lkas_rates.csv.
+# StarPilot indexes its last CAN command. TI2 indexes its applied offset each ms.
+TI2_RATES = (
+  # max |torque|, build, normal release
+  (1519, 4, 8),
+  (2632, 4, 8),
+  (8000, 4, 8),
+)
+TI2_COMMAND_MS = round(DT_CTRL * 1000)
+
 
 class CarController(CarControllerBase):
   def __init__(self, dbc_names, CP):
@@ -56,7 +69,18 @@ class CarController(CarControllerBase):
     return output
 
   def _limit_steering(self, new_torque, driver_torque):
-    return apply_driver_steer_torque_limits(new_torque, self.apply_torque_last, driver_torque, self.ccp)
+    last = self.apply_torque_last
+    limits = self.ccp
+    if self.CP.flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3):
+      for upper, build, release in TI2_RATES:
+        if abs(last) <= upper:
+          limits = copy(self.ccp)
+          limits.STEER_DELTA_UP = min(self.ccp.STEER_DELTA_UP, build * TI2_COMMAND_MS)
+          # Preserve full release for zero, reversals and driver intervention.
+          if last * new_torque > 0 and abs(new_torque) < abs(last) and abs(driver_torque) <= self.ccp.STEER_DRIVER_ALLOWANCE:
+            limits.STEER_DELTA_DOWN = min(self.ccp.STEER_DELTA_DOWN, release * TI2_COMMAND_MS)
+          break
+    return apply_driver_steer_torque_limits(new_torque, last, driver_torque, limits)
 
   def update(self, CC, CS, now_nanos):
     can_sends = []
