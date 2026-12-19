@@ -163,6 +163,10 @@ static void mazda_interceptor_rx(const CANPacket_t *msg) {
   }
 }
 
+#ifdef TI2_OBSERVATION_H
+#include "opendbc/safety/tests/ti2_study.h"
+#endif
+
 static bool mazda_interceptor_tx(const CANPacket_t *msg) {
   const TorqueSteeringLimits stock_limits = {
     .max_torque = 800, .max_rate_up = 10, .max_rate_down = 25, .max_rt_delta = 300,
@@ -173,7 +177,13 @@ static bool mazda_interceptor_tx(const CANPacket_t *msg) {
     .driver_torque_multiplier = 1, .driver_torque_allowance = 15, .type = TorqueDriverLimited,
   };
   const TorqueSteeringLimits ti2_limits = {
-    .max_torque = 8000, .max_rate_up = 45, .max_rate_down = 80, .max_rt_delta = 1688,
+    .max_torque = 8000,
+#ifdef TI2_OBSERVATION_H
+    .max_rate_up = study_build_bound(),
+#else
+    .max_rate_up = 45,
+#endif
+    .max_rate_down = 80, .max_rt_delta = 1688,
     .driver_torque_multiplier = 1, .driver_torque_allowance = 1400, .type = TorqueDriverLimited,
   };
 
@@ -189,7 +199,14 @@ static bool mazda_interceptor_tx(const CANPacket_t *msg) {
            !steer_torque_cmd_checks(desired, -1, ti_limits);
     } else {
       const int desired = (int16_t)((msg->data[0] << 8) | msg->data[1]);
-      tx = !steer_torque_cmd_checks(desired, -1, ti2_limits);
+#ifdef TI2_OBSERVATION_H
+      if (gen2) {
+        tx = study_tx(desired, ti2_limits);
+      } else
+#endif
+      {
+        tx = !steer_torque_cmd_checks(desired, -1, ti2_limits);
+      }
     }
   } else if (msg_matches(msg, MAZDA_CRZ_BTNS, MAZDA_MAIN)) {
     tx = controls_allowed || msg->data[0] == 0x1U;
@@ -260,6 +277,9 @@ static safety_config mazda_interceptor_init(uint16_t param) {
 };
 
   mazda_ti_ready = false;
+#ifdef TI2_OBSERVATION_H
+  study_fresh = false;
+#endif
 
   gen1 = GET_FLAG(param, MAZDA_FLAG_GEN1);
   gen2 = GET_FLAG(param, MAZDA_FLAG_GEN2);

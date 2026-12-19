@@ -55,6 +55,9 @@ class CarController(CarControllerBase):
       self.acc_filter.x = output = target
     return output
 
+  def _limit_steering(self, new_torque, driver_torque):
+    return apply_driver_steer_torque_limits(new_torque, self.apply_torque_last, driver_torque, self.ccp)
+
   def update(self, CC, CS, now_nanos):
     can_sends = []
 
@@ -68,7 +71,7 @@ class CarController(CarControllerBase):
       if self.CP.flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3) and CS.out.steeringPressed and new_torque * driver_torque < 0:
         # Ramp down opposing assist through the usual TI2 rate limiter.
         new_torque = 0
-      apply_torque = apply_driver_steer_torque_limits(new_torque, self.apply_torque_last, driver_torque, self.ccp)
+      apply_torque = self._limit_steering(new_torque, driver_torque)
       if self.CP.flags & MazdaFlags.TORQUE_INTERCEPTOR:
         apply_torque = 0
         if CS.ti_lkas_allowed:
