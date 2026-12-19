@@ -167,6 +167,20 @@ static void mazda_interceptor_rx(const CANPacket_t *msg) {
 #include "opendbc/safety/tests/ti2_study.h"
 #endif
 
+#include "opendbc/safety/modes/mazda_ti2_rates.h"
+
+static int mazda_ti2_build_limit(int last_torque) {
+  const int magnitude = SAFETY_ABS(last_torque);
+  int limit = 0;
+  for (unsigned int i = 0U; i < sizeof(mazda_ti2_build_rates) / sizeof(mazda_ti2_build_rates[0]); i++) {
+    if (magnitude <= mazda_ti2_build_rates[i].last) {
+      limit = 10 * mazda_ti2_build_rates[i].up;
+      break;
+    }
+  }
+  return limit;
+}
+
 static bool mazda_interceptor_tx(const CANPacket_t *msg) {
   const TorqueSteeringLimits stock_limits = {
     .max_torque = 800, .max_rate_up = 10, .max_rate_down = 25, .max_rt_delta = 300,
@@ -181,7 +195,7 @@ static bool mazda_interceptor_tx(const CANPacket_t *msg) {
 #ifdef TI2_OBSERVATION_H
     .max_rate_up = study_build_bound(),
 #else
-    .max_rate_up = 40,
+    .max_rate_up = mazda_ti2_build_limit(desired_torque_last),
 #endif
     .max_rate_down = 80, .max_rt_delta = 1688,
     .driver_torque_multiplier = 1, .driver_torque_allowance = 1400, .type = TorqueDriverLimited,

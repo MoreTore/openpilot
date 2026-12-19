@@ -1,0 +1,5 @@
+min_abs_applied,max_abs_applied,build_per_ms,normal_release_per_ms
+0,1519,24,24
+1520,2632,12,20
+2633,4000,4,12
+4001,8000,4,12

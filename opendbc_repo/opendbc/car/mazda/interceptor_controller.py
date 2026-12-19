@@ -1,3 +1,4 @@
+from collections import deque
 from copy import copy
 
 import numpy as np
@@ -7,6 +8,7 @@ from opendbc.car import Bus, structs
 from opendbc.car.lateral import apply_driver_steer_torque_limits
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.mazda import interceptor_can as mazdacan
+from opendbc.car.mazda.ti2_rates import TI2_RATES
 from opendbc.car.mazda.values import InterceptorControllerParams, Buttons, MazdaFlags
 from opendbc.car import DT_CTRL
 from openpilot.common.filter_simple import FirstOrderFilter
@@ -15,15 +17,11 @@ from openpilot.common.params import Params
 VisualAlert = structs.CarControl.HUDControl.VisualAlert
 LongCtrlState = structs.CarControl.Actuators.LongControlState
 
-# Same inclusive torque bands and counts per ms as TI2's lkas_rates.csv.
-# StarPilot indexes its last CAN command. TI2 indexes its applied offset each ms.
-TI2_RATES = (
-  # max |torque|, build, normal release
-  (1519, 4, 8),
-  (2632, 4, 8),
-  (8000, 4, 8),
-)
 TI2_COMMAND_MS = round(DT_CTRL * 1000)
+# Keep a command history covering Panda's 250 ms real-time check plus one
+# controller period for CAN delivery. The controller and Panda clocks differ.
+TI2_RT_WINDOW_NS = 260_000_000
+TI2_RT_DELTA = 1688
 
 
 class CarController(CarControllerBase):
@@ -31,6 +29,8 @@ class CarController(CarControllerBase):
     super().__init__(dbc_names, CP)
     self.apply_torque_last = 0
     self.ti_apply_torque_last = 0
+    self.ti2 = bool(CP.flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3))
+    self.ti2_command_history = deque()
     self.packer = CANPacker(dbc_names[Bus.pt])
     self.brake_counter = 0
     self.ccp = InterceptorControllerParams(CP)
@@ -71,16 +71,31 @@ class CarController(CarControllerBase):
   def _limit_steering(self, new_torque, driver_torque):
     last = self.apply_torque_last
     limits = self.ccp
-    if self.CP.flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3):
-      for upper, build, release in TI2_RATES:
-        if abs(last) <= upper:
-          limits = copy(self.ccp)
-          limits.STEER_DELTA_UP = min(self.ccp.STEER_DELTA_UP, build * TI2_COMMAND_MS)
-          # Preserve full release for zero, reversals and driver intervention.
-          if last * new_torque > 0 and abs(new_torque) < abs(last) and abs(driver_torque) <= self.ccp.STEER_DRIVER_ALLOWANCE:
-            limits.STEER_DELTA_DOWN = min(self.ccp.STEER_DELTA_DOWN, release * TI2_COMMAND_MS)
-          break
+    if self.ti2:
+      limits = copy(self.ccp)
+      _, build, release = next(row for row in TI2_RATES if abs(last) <= row[0])
+      limits.STEER_DELTA_UP = build * TI2_COMMAND_MS
+      if abs(driver_torque) <= self.ccp.STEER_DRIVER_ALLOWANCE:
+        limits.STEER_DELTA_DOWN = release * TI2_COMMAND_MS
     return apply_driver_steer_torque_limits(new_torque, last, driver_torque, limits)
+
+  def _limit_ti2_realtime(self, torque, now_nanos):
+    history = self.ti2_command_history
+    if not history or now_nanos < history[-1][0]:
+      history.clear()
+      history.append((now_nanos, 0))
+
+    earliest = now_nanos - TI2_RT_WINDOW_NS
+    while len(history) > 1 and history[1][0] < earliest:
+      history.popleft()
+
+    # Panda can be anchored to any command in this interval. Stay within the
+    # intersection of those limits, including the zero reference on engage.
+    low_reference = min(t for _, t in history)
+    high_reference = max(t for _, t in history)
+    limited = max(min(0, high_reference) - TI2_RT_DELTA, min(max(0, low_reference) + TI2_RT_DELTA, torque))
+    history.append((now_nanos, limited))
+    return limited
 
   def update(self, CC, CS, now_nanos):
     can_sends = []
@@ -92,7 +107,7 @@ class CarController(CarControllerBase):
       # calculate steer and also set limits due to driver torque
       new_torque = int(round(CC.actuators.torque * self.ccp.STEER_MAX))
       driver_torque = CS.out.steeringTorque
-      if self.CP.flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3) and CS.out.steeringPressed and new_torque * driver_torque < 0:
+      if self.ti2 and CS.out.steeringPressed and new_torque * driver_torque < 0:
         # Ramp down opposing assist through the usual TI2 rate limiter.
         new_torque = 0
       apply_torque = self._limit_steering(new_torque, driver_torque)
@@ -104,6 +119,8 @@ class CarController(CarControllerBase):
           ti_apply_torque = apply_driver_steer_torque_limits(
             ti_new_torque, self.ti_apply_torque_last, CS.out.steeringTorque, ti_limits)
 
+    if self.ti2:
+      apply_torque = self._limit_ti2_realtime(apply_torque, now_nanos)
     self.apply_torque_last = apply_torque
     self.ti_apply_torque_last = ti_apply_torque
 

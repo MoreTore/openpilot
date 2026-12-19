@@ -1,3 +1,4 @@
 include opendbc/car/car.capnp
 include opendbc/car/include/c++.capnp
 recursive-include opendbc/safety *.h
+include opendbc/car/mazda/lkas_rates.csv

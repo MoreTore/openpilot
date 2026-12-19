@@ -64,21 +64,24 @@ def test_ti2_yields_to_opposing_driver_at_the_panda_rates(candidate, gen, dbc, d
     assert libsafety.safety_tx_hook(steer)
     return direction * actuators.torqueOutputCan
 
-  assert [update(0) for _ in range(9)] == list(range(40, 361, 40))
+  assert [update(0) for _ in range(2)] == [240, 360]
   assert update(-direction * 1400) == 360
   assert [update(-direction * 1600) for _ in range(6)] == [280, 200, 120, 40, 0, 0]
-  assert update(0) == 40
-  assert update(direction * 1600) == 80
+  assert update(0) == 240
+  assert update(direction * 1600) == 360
 
 
 @pytest.mark.parametrize("gen,dbc", [(MazdaFlags.GEN2, "mazda_2019"), (MazdaFlags.GEN3, "mazda_2023")])
 @pytest.mark.parametrize("direction", [-1, 1])
-def test_ti2_panda_build_cap(gen, dbc, direction):
+@pytest.mark.parametrize("last,cap", [(0, 240), (1519, 240), (1520, 120), (2632, 120), (2633, 40), (4000, 40), (4001, 40)])
+def test_ti2_panda_build_cap(gen, dbc, direction, last, cap):
   packer = CANPackerSafety(dbc)
-  for delta, allowed in ((40, True), (41, False)):
+  for delta, allowed in ((cap, True), (cap+1, False)):
     setup_mode(gen)
     libsafety.set_controls_allowed(True)
-    request = packer.make_can_msg_safety("EPS_LKAS", 1, {"LKAS_REQUEST": direction * delta})
+    libsafety.set_desired_torque_last(direction * last)
+    libsafety.set_rt_torque_last(direction * last)
+    request = packer.make_can_msg_safety("EPS_LKAS", 1, {"LKAS_REQUEST": direction * (last + delta)})
     assert bool(libsafety.safety_tx_hook(request)) == allowed
 
 
