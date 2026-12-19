@@ -85,7 +85,9 @@ class CarController(CarControllerBase):
       history.clear()
       history.append((now_nanos, 0))
 
-    earliest = now_nanos - TI2_RT_WINDOW_NS
+    # Panda checks the first command after a pause against its old anchor
+    # before recording a new one. Keep the prior window for that command.
+    earliest = history[-1][0] - TI2_RT_WINDOW_NS
     while len(history) > 1 and history[1][0] < earliest:
       history.popleft()
 

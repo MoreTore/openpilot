@@ -58,7 +58,8 @@ def test_panda_header_matches_csv():
 
 @pytest.mark.parametrize("candidate", [CAR.MAZDA_3_2019, CAR.MAZDA_3_2023])
 @pytest.mark.parametrize("sign", [-1, 1])
-def test_ti2_command_stream_passes_panda_realtime(candidate, sign):
+@pytest.mark.parametrize("pause", [False, True])
+def test_ti2_command_stream_passes_panda_realtime(candidate, sign, pause):
   cp = CarInterface.get_params(candidate, gen_empty_fingerprint(), [], False, False, False)
   controller = CarInterface(cp).CC
   cc = structs.CarControl(latActive=True)
@@ -69,7 +70,7 @@ def test_ti2_command_stream_passes_panda_realtime(candidate, sign):
   libsafety.set_controls_allowed(True)
   history = []
   for step in range(500):
-    now_us = step * 10_000
+    now_us = step * 10_000 + (1_000_000 if pause and step >= 8 else 0)
     if step < 220:
       cc.actuators.torque = sign
     elif step < 470:
@@ -83,6 +84,8 @@ def test_ti2_command_stream_passes_panda_realtime(candidate, sign):
     history.append(sign * out.torqueOutputCan)
   assert history[:7] == [240, 480, 720, 960, 1200, 1440, 1680]
   assert history[7] == 1688
+  if pause:
+    assert history[8] == 1688
   assert history[219] == 8000
   assert history[469] == -8000
   assert history[470:] == [0] * 30
