@@ -26,6 +26,7 @@ from openpilot.starpilot.connect.provider import active_provider, owns_recording
 
 UPLOAD_ATTR_NAME = active_provider().upload_attribute
 UPLOAD_ATTR_VALUE = b'1'
+RLOG_NAMES = ("rlog", "rlog.zst")
 
 MAX_UPLOAD_SIZES = {
   "qlog": 25*1e6,  # can't be too restrictive here since we use qlogs to find
@@ -93,6 +94,9 @@ class Uploader:
 
     self.immediate_folders = ["crash/", "boot/"]
     self.immediate_priority = {"qlog": 0, "qlog.zst": 0, "qcamera.ts": 1}
+    if active_provider().name == "konik":
+      # Full logs follow the qlog metering policy and must keep the segment pending.
+      self.immediate_priority.update(dict.fromkeys(RLOG_NAMES, 2))
 
     # Routes whose uploadable files are all uploaded, keyed by name -> directory mtime. Rescanning
     # hundreds of finished routes (stat + getxattr per file) every few seconds cost ~40% of a core.
@@ -174,11 +178,16 @@ class Uploader:
       if any(f in fn for f in self.immediate_folders):
         return name, key, fn
 
+    # A backlog of large rlogs must not delay new qlogs or requested previews.
+    first_rlog = None
     for name, key, fn in upload_files:
-      if name in self.immediate_priority:
+      if name not in self.immediate_priority:
+        continue
+      if name not in RLOG_NAMES:
         return name, key, fn
-
-    return None
+      if first_rlog is None:
+        first_rlog = name, key, fn
+    return first_rlog
 
   def do_upload(self, key: str, fn: str):
     def guard(*_):
@@ -267,7 +276,7 @@ class Uploader:
 
     name, key, fn = d
 
-    # qlogs and bootlogs need to be compressed before uploading
+    # Compress raw qlogs, rlogs and bootlogs before uploading.
     if key.endswith(('qlog', 'rlog')) or (key.startswith('boot/') and not key.endswith('.zst')):
       key += ".zst"
 

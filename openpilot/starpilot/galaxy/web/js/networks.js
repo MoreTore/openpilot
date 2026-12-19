@@ -225,7 +225,7 @@ export const NetworksPage = {
               :busy="busy" :disabled="!snapshot.editable" :save-value="(i, value) => setNetwork(network, 'autoJoin', value === 'On')" />
             <GalaxySettingRow :row="switchRow('Join while StarPort is on', network.whileDriving, 'When off, stays on the current connection until the drive ends.')" :index="index"
               :busy="busy" :disabled="!snapshot.editable || !network.autoJoin" :save-value="(i, value) => setNetwork(network, 'whileDriving', value === 'On')" />
-            <GalaxySettingRow :row="choiceRow('Data limit', network.metered, ['Auto', 'Metered', 'Unmetered'], 'Metered networks skip large uploads.')" :index="index"
+            <GalaxySettingRow :row="choiceRow('Data limit', network.metered, ['Auto', 'Metered', 'Unmetered'], 'Metered networks limit video uploads. Konik still uploads full logs.')" :index="index"
               :busy="busy" :disabled="!snapshot.editable" :save-value="(i, value) => setNetwork(network, 'metered', value)" />
             <div class="gx-row gx-networks__saved-actions">
               <div class="gx-row__info"><span class="gx-row__label">Connection</span><span class="gx-row__desc">{{ forgetUuid === network.uuid ? (network.connected ? 'The comma will leave this network now.' : 'Tap again to forget this network.') : network.connected ? 'Currently active' : network.signal != null ? 'Available in range' : 'Out of range' }}</span></div>

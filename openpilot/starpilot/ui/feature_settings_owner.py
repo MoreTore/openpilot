@@ -897,7 +897,7 @@ class FeatureSettingsOwner:
     if page == "data":
       title = "Data Uploads"
       rows = [self._bool_row("AlwaysAllowUploads", "Always Allow Uploads", self.authority("preferences"),
-                             "Allow queued full logs and videos on metered networks. Uses mobile data.")]
+                             "Allow queued uploads on metered networks. Konik uploads full logs over mobile data even when off.")]
     elif page == "power":
       title = "Power & Cooling"
       if cooling_available():

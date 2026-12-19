@@ -40,6 +40,48 @@ class TestCloudConsumers(unittest.TestCase):
     self.assertIn(self.konik.name+'/qlog.zst',listed)
     self.assertNotIn(self.comma.name+'/qlog.zst',listed)
 
+  def konik_uploader(self):
+    self.enterContext(patch.object(uploader, 'active_provider', provider.active_provider))
+    self.enterContext(patch.object(uploader, 'UPLOAD_ATTR_NAME', provider.PROVIDERS['konik'].upload_attribute))
+    self.enterContext(patch.object(uploader, 'phone_uplink_active', return_value=False))
+    with patch.object(uploader, 'Api'), patch.object(uploader.os, 'nice'), patch.object(uploader, 'Params') as params:
+      params.return_value.get.return_value = None
+      return uploader.Uploader('0'*16, str(self.root))
+
+  def test_konik_auto_uploads_full_logs_after_qlogs(self):
+    newer = self.root / 'aaaaaaaa--bbbbbbbbbb--1'
+    provider.mark_recording(newer, 'konik')
+    (newer / 'qlog.zst').write_bytes(b'log')
+    (newer / 'rlog').write_bytes(b'raw')
+    (self.konik / 'rlog.zst').write_bytes(b'compressed')
+    (self.konik / 'qcamera.ts').write_bytes(b'preview')
+    (self.comma / 'rlog.zst').write_bytes(b'foreign')
+
+    instance = self.konik_uploader()
+    with patch.object(instance, 'do_upload', return_value=uploader.FakeResponse()) as send:
+      for directory, name in ((self.konik, 'qlog.zst'), (newer, 'qlog.zst'), (self.konik, 'rlog.zst'), (newer, 'rlog')):
+        self.assertTrue(instance.step(uploader.NetworkType.wifi, metered=True))
+        send.assert_called_with(f'{directory.name}/{name.removesuffix(".zst")}.zst', str(directory / name))
+      self.assertIsNone(instance.step(uploader.NetworkType.wifi, metered=True))
+      self.assertTrue(instance.step(uploader.NetworkType.wifi, metered=False))
+      send.assert_called_with(f'{self.konik.name}/qcamera.ts', str(self.konik / 'qcamera.ts'))
+      self.assertIsNone(instance.step(uploader.NetworkType.wifi, metered=False))
+
+  def test_konik_retries_pending_rlog_after_qlog_was_uploaded(self):
+    instance = self.konik_uploader()
+    uploader.setxattr(str(self.konik / 'qlog.zst'), 'user.upload.konik', b'1')
+    (self.konik / 'rlog.zst').write_bytes(b'log')
+    lock = self.konik / 'rlog.lock'
+    lock.touch()
+    self.assertIsNone(instance.next_file_to_upload(metered=False))
+    lock.unlink()
+    with patch.object(instance, 'do_upload', side_effect=[TimeoutError(), uploader.FakeResponse()]):
+      self.assertFalse(instance.step(uploader.NetworkType.wifi, metered=False))
+      self.assertNotIn(self.konik.name, instance.settled)
+      self.assertTrue(instance.step(uploader.NetworkType.wifi, metered=True))
+      self.assertIsNone(instance.step(uploader.NetworkType.wifi, metered=True))
+      self.assertIn(self.konik.name, instance.settled)
+
   def test_actual_athena_upload_queue_rejects_foreign_source(self):
     with (patch.object(athenad,'upload_queue',Queue()),
           patch.object(athenad.UploadQueueCache,'cache'),

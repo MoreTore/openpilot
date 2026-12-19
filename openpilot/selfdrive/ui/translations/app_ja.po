@@ -1954,8 +1954,8 @@ msgid "Allow precise location. Keep the app’s GPS-sharing notification active 
 msgstr "正確な位置情報を許可してください。走行中はアプリの GPS 共有通知を有効にしてください。"
 
 #: openpilot/starpilot/ui/feature_settings_owner.py
-msgid "Allow queued full logs and videos on metered networks. Uses mobile data."
-msgstr "従量制ネットワークで待機中の完全ログと動画の送信を許可します。モバイルデータを使用します。"
+msgid "Allow queued uploads on metered networks. Konik uploads full logs over mobile data even when off."
+msgstr "従量制ネットワークで待機中のアップロードを許可します。オフでも、Konik はモバイルデータで完全なログをアップロードします。"
 
 #: openpilot/starpilot/galaxy/web/js/starport.js
 msgid "Allow this car to pair?"
@@ -1979,8 +1979,8 @@ msgid "Allows one assisted lane change until you release the turn signal."
 msgstr "方向指示器を解除するまで、車線変更支援を1回許可します。"
 
 #: openpilot/starpilot/galaxy/setting_descriptions.py
-msgid "Allows queued full logs and videos to upload over metered networks. This uses mobile data."
-msgstr "従量制ネットワークで待機中の完全ログと動画のアップロードを許可します。モバイルデータを使用します。"
+msgid "Allows queued uploads on metered networks. Konik uploads full logs over mobile data even when off."
+msgstr "従量制ネットワークで待機中のアップロードを許可します。オフでも、Konik はモバイルデータで完全なログをアップロードします。"
 
 #: openpilot/starpilot/ui/feature_settings_owner.py
 msgid "Alpha Longitudinal"
