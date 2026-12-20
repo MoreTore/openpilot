@@ -689,7 +689,7 @@ struct StarPilotCarState::Ti2SteeringCommand {
   class Pipeline;
 
   struct _capnpPrivate {
-    CAPNP_DECLARE_STRUCT_HEADER(cc0cf32c24ec25d7, 6, 1)
+    CAPNP_DECLARE_STRUCT_HEADER(cc0cf32c24ec25d7, 8, 1)
     #if !CAPNP_LITE
     static constexpr ::capnp::_::RawBrandedSchema const* brand() { return &schema->defaultBrand; }
     #endif  // !CAPNP_LITE
@@ -3934,6 +3934,12 @@ public:
 
   inline bool getLimited() const;
 
+  inline  ::uint64_t getEncoderMonoTime() const;
+
+  inline  ::int32_t getPreviousRaw() const;
+
+  inline double getDriverTorque() const;
+
 private:
   ::capnp::_::StructReader _reader;
   template <typename, ::capnp::Kind>
@@ -3989,6 +3995,15 @@ public:
 
   inline bool getLimited();
   inline void setLimited(bool value);
+
+  inline  ::uint64_t getEncoderMonoTime();
+  inline void setEncoderMonoTime( ::uint64_t value);
+
+  inline  ::int32_t getPreviousRaw();
+  inline void setPreviousRaw( ::int32_t value);
+
+  inline double getDriverTorque();
+  inline void setDriverTorque(double value);
 
 private:
   ::capnp::_::StructBuilder _builder;
@@ -18876,6 +18891,48 @@ inline bool StarPilotCarState::Ti2SteeringCommand::Builder::getLimited() {
 inline void StarPilotCarState::Ti2SteeringCommand::Builder::setLimited(bool value) {
   _builder.setDataField<bool>(
       ::capnp::bounded<16>() * ::capnp::ELEMENTS, value);
+}
+
+inline  ::uint64_t StarPilotCarState::Ti2SteeringCommand::Reader::getEncoderMonoTime() const {
+  return _reader.getDataField< ::uint64_t>(
+      ::capnp::bounded<6>() * ::capnp::ELEMENTS);
+}
+
+inline  ::uint64_t StarPilotCarState::Ti2SteeringCommand::Builder::getEncoderMonoTime() {
+  return _builder.getDataField< ::uint64_t>(
+      ::capnp::bounded<6>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotCarState::Ti2SteeringCommand::Builder::setEncoderMonoTime( ::uint64_t value) {
+  _builder.setDataField< ::uint64_t>(
+      ::capnp::bounded<6>() * ::capnp::ELEMENTS, value);
+}
+
+inline  ::int32_t StarPilotCarState::Ti2SteeringCommand::Reader::getPreviousRaw() const {
+  return _reader.getDataField< ::int32_t>(
+      ::capnp::bounded<1>() * ::capnp::ELEMENTS);
+}
+
+inline  ::int32_t StarPilotCarState::Ti2SteeringCommand::Builder::getPreviousRaw() {
+  return _builder.getDataField< ::int32_t>(
+      ::capnp::bounded<1>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotCarState::Ti2SteeringCommand::Builder::setPreviousRaw( ::int32_t value) {
+  _builder.setDataField< ::int32_t>(
+      ::capnp::bounded<1>() * ::capnp::ELEMENTS, value);
+}
+
+inline double StarPilotCarState::Ti2SteeringCommand::Reader::getDriverTorque() const {
+  return _reader.getDataField<double>(
+      ::capnp::bounded<7>() * ::capnp::ELEMENTS);
+}
+
+inline double StarPilotCarState::Ti2SteeringCommand::Builder::getDriverTorque() {
+  return _builder.getDataField<double>(
+      ::capnp::bounded<7>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotCarState::Ti2SteeringCommand::Builder::setDriverTorque(double value) {
+  _builder.setDataField<double>(
+      ::capnp::bounded<7>() * ::capnp::ELEMENTS, value);
 }
 
 inline  ::uint16_t StarPilotCarState::ToyotaCruise::Reader::getVersion() const {

@@ -1939,7 +1939,7 @@ class Car:
       if learning_snapshot is not None and self.learning_send_committed_mono_ns:
         try:
           self.learning_applied_evidence = learning_snapshot(self, CC, CS, self.last_actuators_output,
-            apply_ns=self.learning_send_committed_mono_ns, state_ns=self.learning_car_state_source_ns)
+            apply_ns=self.learning_send_committed_mono_ns, state_ns=self.learning_car_state_source_ns, encoder_ns=now_nanos)
           capture = getattr(self, 'learning_feedback_capture', None)
           if capture is not None:
             try:

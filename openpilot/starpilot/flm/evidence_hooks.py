@@ -35,7 +35,7 @@ def begin_applied_frame(owner):
   owner.learning_ti2_command = None
 
 
-def applied_snapshot(owner, cc, cs, output, *, apply_ns, state_ns):
+def applied_snapshot(owner, cc, cs, output, *, apply_ns, state_ns, encoder_ns=0):
   """Only a real emitted steering command creates a new source/time proof."""
   try:
     cp, sm = owner.CP, owner.sm
@@ -77,7 +77,7 @@ def applied_snapshot(owner, cc, cs, output, *, apply_ns, state_ns):
 
         if valid and cc.latActive and native_allowed and not fault and not override:
           owner.learning_ti2_command = command_publication(
-            owner.CI, cc, output, projection, int(sm.logMonoTime['carControl']), int(state_ns), int(apply_ns))
+            owner.CI, cc, output, projection, int(sm.logMonoTime['carControl']), int(state_ns), int(apply_ns), int(encoder_ns))
         return None
       limited = inspect_projection(owner.CI, cc, output, projection) is not True
     else:

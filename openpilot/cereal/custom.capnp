@@ -236,6 +236,9 @@ struct StarPilotCarState @0xf35cc4560bbf6ec2 {
     requested @5 :Float64;
     packet @6 :Data;
     limited @7 :Bool;
+    encoderMonoTime @8 :UInt64;  # CI.apply clock for limiter replay.
+    previousRaw @9 :Int32;
+    driverTorque @10 :Float64;
   }
 
   struct ToyotaCruise {
