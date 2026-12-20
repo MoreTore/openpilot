@@ -1,4 +1,4 @@
-"""The CX-5 Torque Interceptor port of Twilsonco's legacy NNFF controller."""
+"""Twilsonco's legacy NNFF controller for first-generation Mazda Torque Interceptors."""
 
 import json
 import math
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from opendbc.car.mazda.values import CAR
+from opendbc.car.mazda.values import CAR, GEN1
 from openpilot.cereal import log
 from openpilot.common.constants import ACCELERATION_DUE_TO_GRAVITY
 from openpilot.common.filter_simple import FirstOrderFilter
@@ -18,9 +18,8 @@ from openpilot.selfdrive.modeld.constants import ModelConstants
 from openpilot.starpilot.lateral.torque_shaping import KP
 
 
-# The 6.7.9 NNFF loader selects the CX-9 2021 model via the CX-5 substitute.
-MODEL_PATH = Path(__file__).with_name("MAZDA_CX9_2021.json")
-CX5_2022_MODEL_PATH = Path(__file__).with_name("MAZDA_CX5_2022.json")
+# 6.7.9 prefers an exact model and uses the CX-9 2021 model as the Gen 1 substitute.
+MODEL_DIR = Path(__file__).parent
 PLAN_TIMES = np.asarray(ModelConstants.T_IDXS)
 PLAN_TIME_STEPS = np.diff(PLAN_TIMES)
 FRICTION_LOOKAHEAD_JERK_GAIN = 0.4
@@ -34,7 +33,7 @@ class _TorqueModel:
     self.std = np.asarray(model["input_std"], dtype=np.float32).reshape(-1)
     if (model["input_size"] != 18 or model["output_size"] != 1 or self.mean.shape != (18,) or self.std.shape != (18,) or
         not np.isfinite(self.mean).all() or not np.isfinite(self.std).all() or np.any(self.std <= 0.0)):
-      raise ValueError("Invalid CX-5 TI1 NNFF normalization")
+      raise ValueError("Invalid Mazda TI1 NNFF normalization")
 
     self.layers = []
     input_width = self.mean.size
@@ -44,11 +43,12 @@ class _TorqueModel:
       activation = layer["activation"]
       if (weights.shape != (input_width, bias.size) or not np.isfinite(weights).all() or
           not np.isfinite(bias).all() or activation not in ("σ", "identity")):
-        raise ValueError("Invalid CX-5 TI1 NNFF layer")
+        raise ValueError("Invalid Mazda TI1 NNFF layer")
       self.layers.append((weights, bias, activation))
       input_width = bias.size
     if input_width != 1:
-      raise ValueError("Invalid CX-5 TI1 NNFF output")
+      raise ValueError("Invalid Mazda TI1 NNFF output")
+    self.friction_override = self.evaluate((10.0, 0.0, 0.2)) < 0.1
 
   def evaluate(self, inputs):
     features = np.zeros(self.mean.size, dtype=np.float32)
@@ -71,7 +71,7 @@ def _model_plan(model_data):
   return axes
 
 
-class Cx5Ti1Nnff(LatControlTorque):
+class MazdaTi1Nnff(LatControlTorque):
   def __init__(self, CP, CI, dt, *, controller_mode, use_full_model: bool):
     super().__init__(CP, CI, dt, controller_mode=controller_mode)
     self.starpilot_extension = None
@@ -82,9 +82,12 @@ class Cx5Ti1Nnff(LatControlTorque):
     self._model = None
     if use_full_model:
       try:
-        self._model = _TorqueModel(CX5_2022_MODEL_PATH if CP.carFingerprint == CAR.MAZDA_CX5_2022 else MODEL_PATH)
+        model = MODEL_DIR / f"{CP.carFingerprint}.json" if CP.carFingerprint in GEN1 else None
+        if model is None or not model.is_file():
+          model = MODEL_DIR / f"{CAR.MAZDA_CX9_2021}.json"
+        self._model = _TorqueModel(model)
       except (OSError, ValueError, KeyError, TypeError, StopIteration) as error:
-        cloudlog.warning(f"CX-5 TI1 NNFF model unavailable: {error}")
+        cloudlog.warning(f"Mazda TI1 NNFF model unavailable: {error}")
     self.nnff_loaded = self._model is not None
     self.lat_accel_friction_factor = 0.7
     self.pitch = FirstOrderFilter(0.0, 0.5, dt)
@@ -168,6 +171,8 @@ class Cx5Ti1Nnff(LatControlTorque):
       feedforward = self.torque_from_lateral_accel(desired_accel - params.roll * ACCELERATION_DUE_TO_GRAVITY, self.torque_params)
     else:
       error, feedforward = terms
+      if self._model.friction_override:
+        error += self.torque_from_lateral_accel(0.0, self.torque_params)
 
     output = self.pid.update(error, speed=CS.vEgo, feedforward=feedforward,
                              freeze_integrator=steer_limited_by_safety or CS.steeringPressed or CS.vEgo < 5.0)

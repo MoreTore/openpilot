@@ -18,7 +18,7 @@ from openpilot.starpilot.lateral.torque_extension import selected_policy
 
 @pytest.mark.parametrize('speed,low_speed_response', [(12., 10.), (16., 9.)])
 @pytest.mark.parametrize('direction', [-1., 1.])
-def test_cx5_ti1_default_torque_matches_679_base_loop(speed, low_speed_response, direction):
+def test_mazda_ti1_default_torque_matches_679_base_loop(speed, low_speed_response, direction):
   with patch.object(Params, 'get_bool', side_effect=lambda key: key == 'TorqueInterceptorEnabled'):
     cp = CarInterface.get_params(CAR.MAZDA_CX5, gen_empty_fingerprint(), [], False, False, False)
   ci = CarInterface(cp)

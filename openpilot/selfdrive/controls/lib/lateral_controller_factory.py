@@ -5,7 +5,7 @@ from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle
 from openpilot.selfdrive.controls.lib.latcontrol_curvature import LatControlCurvature
 from openpilot.selfdrive.controls.lib.latcontrol_pid import LatControlPID
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
-from openpilot.starpilot.car.mazda.ti1 import cx5_ti1_supported
+from openpilot.starpilot.car.mazda.ti1 import mazda_ti1_supported
 
 
 def create_lateral_controller(cp, ci, dt, *, mode, turn_assist=False, nnff_mode=None):
@@ -16,8 +16,8 @@ def create_lateral_controller(cp, ci, dt, *, mode, turn_assist=False, nnff_mode=
   if cp.lateralTuning.which() == 'pid':
     return LatControlPID(cp, ci, dt)
   if cp.lateralTuning.which() == 'torque':
-    if nnff_mode in ('full', 'lite') and cx5_ti1_supported(cp):
-      from openpilot.starpilot.car.mazda.ti1_nnff import Cx5Ti1Nnff
-      return Cx5Ti1Nnff(cp, ci, dt, controller_mode=mode, use_full_model=nnff_mode == 'full')
+    if nnff_mode in ('full', 'lite') and mazda_ti1_supported(cp):
+      from openpilot.starpilot.car.mazda.ti1_nnff import MazdaTi1Nnff
+      return MazdaTi1Nnff(cp, ci, dt, controller_mode=mode, use_full_model=nnff_mode == 'full')
     return LatControlTorque(cp, ci, dt, controller_mode=mode, turn_assist=turn_assist)
   raise ValueError('No lateral controller for CarParams')
