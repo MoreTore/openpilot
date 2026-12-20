@@ -4,6 +4,15 @@ import math
 from openpilot.starpilot.flm.offroad_surface import ROUTE_NAMES as NAMES, RouteSurfaceEffects
 
 
+def uses_stock_ti2(cp):
+  if getattr(cp, 'brand', None) != 'mazda':
+    return False
+  from opendbc.car.mazda.values import MazdaFlags
+
+  generation = cp.flags & (MazdaFlags.GEN1 | MazdaFlags.GEN2 | MazdaFlags.GEN3)
+  return generation in (MazdaFlags.GEN2, MazdaFlags.GEN3) and not cp.flags & MazdaFlags.TORQUE_INTERCEPTOR
+
+
 def original_delivery_context(control, outputs):
   from dataclasses import replace
   from opendbc.car.steering_projection import TorqueProjection
@@ -129,7 +138,8 @@ def original_nonemitted_control(cp, control, outputs, originals):
     return True
   return False
 
-def check_candidate(cp, controls, values, *, score_start_ns=0, score_end_ns=2**64 - 1, require_change=True, original_outputs=()):
+def check_candidate(cp, controls, values, *, score_start_ns=0, score_end_ns=2**64 - 1, require_change=True,
+                    original_outputs=(), ti2_commands=None):
   from openpilot.starpilot.flm.controller_replay import (
     SelectedControllerFactory,
     ControllerReplay,
@@ -145,8 +155,13 @@ def check_candidate(cp, controls, values, *, score_start_ns=0, score_end_ns=2**6
     raise ValueError('Complete bounded actual controller history and full map required')
   if type(original_outputs) is not tuple or len(original_outputs) > 12000:
     raise ValueError('Bounded original delivery evidence required')
+  if ti2_commands is not None:
+    from openpilot.starpilot.flm.ti2_qualification_replay import ti2_delivery_context, ti2_nonemitted_control
+
+    if original_outputs or type(ti2_commands) is not tuple or len(ti2_commands) > 12000 or not uses_stock_ti2(cp):
+      raise ValueError('Bounded stock TI2 command evidence required')
   by_control = {}
-  for output in original_outputs:
+  for output in original_outputs if ti2_commands is None else ti2_commands:
     by_control.setdefault(output.control_ns, []).append(output)
   originals = {control.control_ns: control for control in controls}
   first = controls[0]
@@ -204,8 +219,16 @@ def check_candidate(cp, controls, values, *, score_start_ns=0, score_end_ns=2**6
       return {'qualified': False, 'reason': 'original_scored_frame_not_eligible', 'verified_frames': verified, 'failed_original_ns': frame.control_ns}
     deliveries = by_control.get(evidence.control_ns, ())
     observed_clip = any(output.limited for output in deliveries)
-    delivery_context = original_delivery_context(evidence, deliveries) if evidence.limited or observed_clip else None
-    nonemitted = not deliveries and original_outputs and original_nonemitted_control(cp, evidence, original_outputs, originals)
+    if ti2_commands is None:
+      delivery_context = original_delivery_context(evidence, deliveries) if evidence.limited or observed_clip else None
+      nonemitted = not deliveries and original_outputs and original_nonemitted_control(cp, evidence, original_outputs, originals)
+    else:
+      delivery_context = ti2_delivery_context(evidence, deliveries) if deliveries else None
+      nonemitted = not deliveries and ti2_nonemitted_control(evidence, ti2_commands, originals)
+      if delivery_context is None and not nonemitted:
+        reason = ('original_hint_requires_exact_unclipped_native_pair' if evidence.limited or observed_clip
+                  else 'original_ti2_command_source_not_eligible')
+        return {'qualified': False, 'reason': reason, 'verified_frames': verified, 'failed_original_ns': frame.control_ns}
     if (not inhibited or pid) and (evidence.limited or observed_clip) and delivery_context is None and not nonemitted:
       return {
         'qualified': False,

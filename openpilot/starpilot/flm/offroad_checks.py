@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from typing import Any
-from openpilot.starpilot.flm.offroad_controller_checks import check_candidate, check_original_native
+from openpilot.starpilot.flm.offroad_controller_checks import check_candidate, check_original_native, uses_stock_ti2
 from openpilot.starpilot.flm.offroad_route import RETAIN
 from openpilot.starpilot.flm.log_decode import LogDecodeCancelled, LogDecodeError, decode_full_rlog_segment
 from openpilot.starpilot.flm.offroad_route import RouteInputCancelled, RouteInputError, route_permission
@@ -202,7 +202,8 @@ def _original_input_refusal(rows):
     numerical = row.get('numerical') or {}
     reason = numerical.get('reason')
     if not row['qualified'] and (
-      reason == 'original_hint_requires_exact_unclipped_native_pair'
+      row.get('stock_ti2_feedback') is not None and not row['stock_ti2_feedback']['qualified']
+      or reason in ('original_hint_requires_exact_unclipped_native_pair', 'original_ti2_command_source_not_eligible')
       or reason == 'same_state_controller_checks_only' and type(numerical.get('scored_frames')) is int and numerical['scored_frames'] <= 0
     ):
       return True
@@ -290,6 +291,15 @@ def _read_original_results(assessment, original, ids, values, root, *, permitted
   receipt = assessment.receipt
   inventory = assessment.source_inventory
   ranges = tuple((w['start_ns'], w['end_ns']) for w in spans.values())
+  retain = RETAIN
+  stock_ti2 = uses_stock_ti2(getattr(assessment, 'cp', None))
+  if stock_ti2:
+    from openpilot.starpilot.flm.ti2_qualification_source import TI2_RETAIN, read_ti2_segment
+    from openpilot.starpilot.flm.ti2_qualification_replay import check_ti2_native
+    from openpilot.starpilot.flm.ti2_qualification_feedback import check_stock_ti2_feedback
+
+    retain |= TI2_RETAIN
+  ti2_commands, ti2_feedback, ti2_faults = [], [], []
   for number in sorted(segments):
     if not permitted():
       raise RouteInputCancelled('Parked checks cancelled')
@@ -297,7 +307,12 @@ def _read_original_results(assessment, original, ids, values, root, *, permitted
     with _closed_source(Path(root), name, inventory['segments'][number]['files'], permitted, prefer_rlog=True) as (raw, codec, current, _):
       if len(raw) != size or hashlib.sha256(raw).hexdigest() != digest:
         raise RouteInputError(receipt.route_id, 'Original numerical input changed')
-      events = decode_full_rlog_segment(raw, codec, cancelled=lambda: not permitted(), retain=RETAIN)
+      events = decode_full_rlog_segment(raw, codec, cancelled=lambda: not permitted(), retain=retain)
+      if stock_ti2:
+        data = read_ti2_segment(events, ranges)
+        ti2_commands.extend(data.commands)
+        ti2_feedback.extend(data.feedback)
+        ti2_faults.extend(data.feedback_fault_ns)
       for event in events:
         if event.which() == 'starpilotLateralState':
           stamp = int(event.logMonoTime)
@@ -330,33 +345,52 @@ def _read_original_results(assessment, original, ids, values, root, *, permitted
       if any(start - 30_000_000 <= stamp <= end + 30_000_000 for stamp in missing):
         results.append({'window': wid, 'qualified': False, 'reason': 'original_control_or_delivery_metadata_omitted'})
         continue
-      checkpoint = original_checkpoint(controls, outputs, start)
+      legacy_commands = feedback_check = None
+      if stock_ti2:
+        legacy_commands = tuple(row for row in ti2_commands if start - 1_000_000_000 <= row.send_ns <= end + 30_000_000)
+        feedback_check = check_stock_ti2_feedback(legacy_commands, ti2_feedback, start, end, fault_ns=ti2_faults)
+        if not feedback_check['qualified']:
+          results.append({'window': wid, 'qualified': False, 'reason': feedback_check['reason'], 'stock_ti2_feedback': feedback_check})
+          continue
+      checkpoint = original_checkpoint(controls, outputs, start, ti2_commands=legacy_commands)
       if checkpoint is None:
         results.append({'window': wid, 'qualified': False, 'reason': 'original_checkpoint_preroll_missing'})
         continue
       block = tuple(c for c in controls if checkpoint <= c.control_ns <= end + 30_000_000)
-      original_outputs = tuple(outputs)
-      numerical = check_candidate(assessment.cp, block, values, score_start_ns=start, score_end_ns=end, require_change=False, original_outputs=original_outputs)
+      inputs = {'ti2_commands': legacy_commands} if stock_ti2 else {'original_outputs': tuple(outputs)}
+      numerical = check_candidate(assessment.cp, block, values, score_start_ns=start, score_end_ns=end, require_change=False, **inputs)
       commands = numerical.pop('commands', ())
       unchanged_inhibited = numerical.pop('unchanged_inhibited_commands', ())
       native = None
       if numerical['qualified']:
         stamps = {r[0] for r in commands}
         scored = tuple(c for c in block if c.control_ns in stamps)
-        emissions = tuple(o for o in outputs if o.control_ns in stamps)
-        native = check_original_native(assessment.cp, scored, emissions, commands, require_change=False, unchanged_inhibited=unchanged_inhibited)
+        if stock_ti2:
+          native = check_ti2_native(assessment.cp, scored, legacy_commands, commands, require_change=False,
+                                    unchanged_inhibited=unchanged_inhibited, context_controls=block)
+        else:
+          emissions = tuple(o for o in outputs if o.control_ns in stamps)
+          native = check_original_native(assessment.cp, scored, emissions, commands, require_change=False,
+                                         unchanged_inhibited=unchanged_inhibited)
       okay = bool(numerical['qualified'] and native is not None and native['qualified'])
-      results.append({'window': wid, 'qualified': okay, 'numerical': numerical, 'registered_encoder': native})
+      result = {'window': wid, 'qualified': okay, 'numerical': numerical, 'registered_encoder': native}
+      if stock_ti2:
+        result['stock_ti2_feedback'] = feedback_check
+      results.append(result)
     # Retain only one original segment of pre-roll for the following segment.
     if number + 1 in segments:
       tail = min((w['start_ns'] for w in spans.values() if w['segment'] == number + 1), default=2**64) - 1_000_000_000
       controls = [c for c in controls if c.control_ns >= tail]
       outputs = [o for o in outputs if o.control_ns >= tail]
       missing = [v for v in missing if v >= tail]
+      ti2_commands = [v for v in ti2_commands if v.send_ns >= tail]
+      ti2_feedback = [v for v in ti2_feedback if v.observed_ns >= tail]
+      ti2_faults = [v for v in ti2_faults if v >= tail]
     else:
       controls = []
       outputs = []
       missing = []
+      ti2_commands, ti2_feedback, ti2_faults = [], [], []
   return results
 
 
@@ -408,14 +442,20 @@ def needed_original(event, ranges, kind):
   return any(start - 1_000_000_000 <= stamp <= end + 30_000_000 for start, end in ranges)
 
 
-def original_checkpoint(controls, outputs, start):
+def original_checkpoint(controls, outputs, start, *, ti2_commands=None):
   """Keep the real source of the starting Card hold inside existing pre-roll."""
   before = [c.control_ns for c in controls if c.replay_snapshot and start - 1_000_000_000 <= c.control_ns <= start]
   if not before:
     return None
   first = min((c.control_ns for c in controls if c.control_ns >= start), default=start)
-  carriers = [] if any(o.control_ns == first for o in outputs) else [
-    o for o in outputs if first - 30_000_000 <= o.carrier_observed_ns <= first
-  ]
-  cutoff = min(start, max(carriers, key=lambda o: o.carrier_observed_ns).control_ns) if carriers else start
+  rows = ((o.carrier_observed_ns, o.control_ns) for o in outputs) if ti2_commands is None else (
+    (o.observed_ns, o.control_ns) for o in ti2_commands)
+  carriers = []
+  for observed_ns, control_ns in rows:
+    if control_ns == first:
+      carriers.clear()
+      break
+    if first - 30_000_000 <= observed_ns <= first:
+      carriers.append((observed_ns, control_ns))
+  cutoff = min(start, max(carriers, key=lambda v: v[0])[1]) if carriers else start
   return max((stamp for stamp in before if stamp <= cutoff), default=None)
