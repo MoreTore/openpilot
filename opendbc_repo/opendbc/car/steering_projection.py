@@ -27,6 +27,11 @@ CODECS = frozenset(
 )
 
 
+# Encoder observations that have no registered applied-evidence model.
+COMMAND_ONLY_CODECS = frozenset({'mazda.EPS_LKAS'})
+_OBSERVED_CODECS = CODECS | COMMAND_ONLY_CODECS
+
+
 class TorqueProjection(NamedTuple):
   version: int
   family: str
@@ -243,7 +248,7 @@ class TorqueProjectionObserver:
       if self.pending is None:
         return
       address, data, bus = packet
-      if codec_id not in CODECS or type(data) is not bytes or not 0 < len(data) <= 64:
+      if codec_id not in _OBSERVED_CODECS or type(data) is not bytes or not 0 < len(data) <= 64:
         raise ValueError('unbounded CAN observation')
       self.emitted = (str(codec_id), int(final_raw), bool(requested), int(address), int(bus), data)
     except Exception:
@@ -310,7 +315,7 @@ def _shaped_input(witness: TorqueProjection, requested: float, shape: tuple | No
 def project_request(witness: TorqueProjection, requested: float, *, shape: tuple | None = None) -> int | None:
   """Worker-side exact encoder conversion, not a physical response model."""
   try:
-    if not isinstance(witness, TorqueProjection) or witness.version != 1 or witness.codec_id not in CODECS:
+    if not isinstance(witness, TorqueProjection) or witness.version != 1 or witness.codec_id not in _OBSERVED_CODECS:
       return None
     requested = float32(float(requested))
     if not math.isfinite(requested) or not math.isfinite(witness.effective_max) or witness.effective_max <= 0:
@@ -353,6 +358,8 @@ def project_candidate(witness: TorqueProjection, requested: float, *, previous: 
   Omitting it is only a one-frame check against the recorded original context.
   """
   try:
+    if witness.codec_id in COMMAND_ONLY_CODECS:
+      return None
     raw = project_request(witness, requested, shape=shape)
     if raw is None or not witness.steer_requested:
       return None
@@ -377,6 +384,26 @@ def project_candidate(witness: TorqueProjection, requested: float, *, previous: 
     return None
 
 
+def _selected_projection_codecs(CI):
+  from opendbc.car.car_helpers import interfaces
+
+  factory = interfaces[str(CI.CP.carFingerprint)]
+  if type(CI) is not factory or type(CI.CC) is not CI.CarController:
+    return ()
+  if type(CI.CC) is factory.CarController:
+    return CODECS
+  if str(CI.CP.brand) == 'mazda':
+    from opendbc.car.mazda.interceptor_controller import CarController
+    from opendbc.car.mazda.values import MazdaFlags
+
+    flags = MazdaFlags(CI.CP.flags)
+    generation = flags & (MazdaFlags.GEN1 | MazdaFlags.GEN2 | MazdaFlags.GEN3)
+    if (type(CI.CC) is CarController and generation in (MazdaFlags.GEN2, MazdaFlags.GEN3) and
+        not flags & MazdaFlags.TORQUE_INTERCEPTOR):
+      return COMMAND_ONLY_CODECS
+  return ()
+
+
 def inspect_projection(CI: Any, CC: Any, output: Any, witness: Any) -> bool | None:
   """Exact observed encoder consistency. Health/authority are separate vetoes."""
   try:
@@ -387,17 +414,12 @@ def inspect_projection(CI: Any, CC: Any, output: Any, witness: Any) -> bool | No
       or witness is not CI.CC.learning_projection
     ):
       return None
-    from opendbc.car.car_helpers import interfaces
-
-    factory = interfaces[str(CI.CP.carFingerprint)]
     if (
-      type(CI) is not factory
-      or type(CI.CC) is not factory.CarController
-      or witness.family != str(CI.CP.brand)
+      witness.family != str(CI.CP.brand)
       or witness.fingerprint != str(CI.CP.carFingerprint)
       or witness.flags != int(CI.CP.flags)
       or str(CI.CP.steerControlType) in ('angle', 'curvature')
-      or witness.codec_id not in CODECS
+      or witness.codec_id not in _selected_projection_codecs(CI)
       or not witness.codec_id.startswith(witness.family + '.')
       or witness.mapping_kind != ('honda_lookup' if witness.family == 'honda' else 'round')
       or not math.isfinite(witness.effective_max)
@@ -405,6 +427,11 @@ def inspect_projection(CI: Any, CC: Any, output: Any, witness: Any) -> bool | No
       or float32(float(CC.actuators.torque)) != witness.requested_torque
     ):
       return None
+    if witness.codec_id in COMMAND_ONLY_CODECS:
+      from opendbc.car.mazda.interceptor_can import decode_ti2_command
+
+      if decode_ti2_command((witness.can_address, witness.can_data, witness.can_bus)) != witness.final_raw:
+        return None
     if not CC.latActive or not witness.steer_requested or witness.unlimited_raw is None:
       return False
     if (
@@ -420,12 +447,8 @@ def inspect_projection(CI: Any, CC: Any, output: Any, witness: Any) -> bool | No
 def install_observer(CI: Any) -> bool:
   """Startup-only; caller owns the cached feature enable/disable decision."""
   try:
-    from opendbc.car.car_helpers import interfaces
-
-    factory = interfaces[str(CI.CP.carFingerprint)]
     if (
-      type(CI) is not factory
-      or type(CI.CC) is not factory.CarController
+      not _selected_projection_codecs(CI)
       or str(CI.CP.steerControlType) in ('angle', 'curvature')
       or CI.CP.notCar
       or CI.CP.passive

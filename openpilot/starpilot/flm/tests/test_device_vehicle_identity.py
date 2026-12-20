@@ -75,6 +75,30 @@ class TestRegisteredDeviceVehicleIdentity(unittest.TestCase):
     self.assertEqual(len({scope.key() for scope in (first, second, third, fourth, fifth)}), 5)
     self.assertEqual(self.params.get(KEY), original)
 
+  def test_equivalent_ti2_firmware_order_preserves_persistent_scope(self):
+    from opendbc.car.mazda.interface import CarInterface
+    from opendbc.car.mazda.values import CAR as MAZDA
+
+    self.cp = CarInterface.get_non_essential_params(MAZDA.MAZDA_3_2019)
+    firmware = [
+      {'ecu': 'eps', 'address': 0x730, 'subAddress': 0, 'fwVersion': b'eps-a', 'bus': 1},
+      {'ecu': 'eps', 'address': 0x730, 'subAddress': 0, 'fwVersion': b'eps-b', 'bus': 1},
+      {'ecu': 'engine', 'address': 0x7e0, 'fwVersion': b'engine'},
+    ]
+    for vin in ('0' * 17, 'JM1BPABL2K1000001'):
+      with self.subTest(vin=vin):
+        self.cp.carVin = vin
+        self.cp.carFw = firmware
+        original = current_scope(self.cp, self.params)
+        self.assertEqual(original.persistent_source_epoch, self.live().persistent_source_epoch)
+        self.cp.carFw = list(reversed(firmware))
+        self.assertEqual(current_scope(self.cp, self.params), original)
+        self.assertEqual(original.persistent_source_epoch, self.live().persistent_source_epoch)
+        self.cp.carFw[0].bus += 1
+        self.assertNotEqual(current_scope(self.cp, self.params).key(), original.key())
+        self.cp.carFw = firmware + firmware[:1]
+        self.assertNotEqual(current_scope(self.cp, self.params).key(), original.key())
+
   def test_identical_cars_on_one_device_require_explicit_reset_not_an_invented_unique_id(self):
     first = self.binding()
     next_session = self.live(vehicle_session='another-declared-drive', calibration_generation='2' * 32)

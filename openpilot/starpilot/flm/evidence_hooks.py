@@ -69,8 +69,10 @@ def applied_snapshot(owner, cc, cs, output, *, apply_ns, state_ns):
           # state source, codec witness and native permission remain unchanged.
           return replace(previous, carrier_frame=int(controller.frame), carrier_observed_ns=int(apply_ns))
         return None
-      from opendbc.car.steering_projection import inspect_projection
+      from opendbc.car.steering_projection import COMMAND_ONLY_CODECS, inspect_projection
 
+      if projection.codec_id in COMMAND_ONLY_CODECS:
+        return None
       limited = inspect_projection(owner.CI, cc, output, projection) is not True
     else:
       # These domains require their own actual-emission projection provider;

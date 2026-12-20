@@ -74,6 +74,17 @@ def create_steering_control(packer, CP, frame, apply_torque, lkas, ti_apply_torq
 
   return msgs
 
+
+def decode_ti2_command(packet):
+  """Decode the signed EPS_LKAS command on the interceptor bus."""
+  address, data, bus = packet
+  if address != 0x249 or bus != 1 or len(data) != 8 or int.from_bytes(data[2:4], 'big') != 10000:
+    return None
+  if data[7] != mazda2019_checksum(address, None, data):
+    return None
+  return int.from_bytes(data[:2], 'big', signed=True)
+
+
 def create_ti_steering_control(packer, torque):
   return packer.make_can_msg("CAM_LKAS2", 1, {"LKAS_REQUEST": torque, "CHKSUM": torque, "KEY": 3294744160})
 

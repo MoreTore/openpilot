@@ -77,6 +77,10 @@ class CarController(CarControllerBase):
       limits.STEER_DELTA_UP = build * TI2_COMMAND_MS
       if abs(driver_torque) <= self.ccp.STEER_DRIVER_ALLOWANCE:
         limits.STEER_DELTA_DOWN = release * TI2_COMMAND_MS
+      projection = self.learning_projection_observer
+      if projection is not None:
+        requested_raw = int(round(projection.requested * limits.STEER_MAX))
+        projection.input(requested_raw, limits.STEER_MAX, last, driver_torque, limits)
     return apply_driver_steer_torque_limits(new_torque, last, driver_torque, limits)
 
   def _limit_ti2_realtime(self, torque, now_nanos):
@@ -100,6 +104,9 @@ class CarController(CarControllerBase):
     return limited
 
   def update(self, CC, CS, now_nanos):
+    projection = self.learning_projection_observer if self.ti2 else None
+    if projection is not None:
+      projection.begin(CC.actuators.torque, self.frame)
     can_sends = []
 
     apply_torque = 0
@@ -193,9 +200,10 @@ class CarController(CarControllerBase):
         can_sends.append(mazdacan.create_acc_cmd(self.packer, acc, hold and CC.longActive, resume and CC.longActive))
 
     # send steering command
-    can_sends.extend(mazdacan.create_steering_control(
+    steering = mazdacan.create_steering_control(
       self.packer, self.CP, self.frame, apply_torque, CS.cam_lkas,
-      ti_apply_torque if self.CP.flags & MazdaFlags.TORQUE_INTERCEPTOR else None))
+      ti_apply_torque if self.CP.flags & MazdaFlags.TORQUE_INTERCEPTOR else None)
+    can_sends.extend(steering)
 
     new_actuators = CC.actuators.as_builder()
     if self.CP.flags & MazdaFlags.TORQUE_INTERCEPTOR:
@@ -205,5 +213,8 @@ class CarController(CarControllerBase):
       new_actuators.torque = apply_torque / self.ccp.STEER_MAX
       new_actuators.torqueOutputCan = apply_torque
 
+    if projection is not None and steering:
+      projection.emit('mazda.EPS_LKAS', apply_torque, CC.latActive, steering[0])
+      projection.finish(new_actuators.torque)
     self.frame += 1
     return new_actuators, can_sends

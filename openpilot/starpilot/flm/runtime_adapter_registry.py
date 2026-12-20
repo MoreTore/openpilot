@@ -73,7 +73,15 @@ def car_params_digest(cp):
       return [kind.__name__, value]
     raise TypeError('unsupported CarParams identity value')
 
-  return digest(typed(cp.to_dict()))
+  fields = cp.to_dict()
+  if fields.get('brand') == 'mazda' and 'carFw' in fields:
+    from opendbc.car.mazda.values import MazdaFlags
+
+    flags = fields['flags']
+    if flags & (MazdaFlags.GEN2 | MazdaFlags.GEN3):
+      # TI2 discovery order is incidental. Keep complete records and their multiplicity.
+      fields['carFw'] = sorted(fields['carFw'], key=lambda fw: json.dumps(typed(fw), separators=(',', ':')))
+  return digest(typed(fields))
 
 
 def canonical_physical_context(value):
