@@ -3,11 +3,14 @@
 from dataclasses import replace
 
 from opendbc.car.mazda.values import MazdaFlags
+from openpilot.starpilot.car.mazda.ti1 import cx5_ti1_supported
 from openpilot.starpilot.saved_document import commit_exact
 
 
 LABELS = {
   "TorqueInterceptorEnabled": ("Torque Interceptor", "Enable for a fitted original Torque Interceptor."),
+  "MazdaTi1NNFF": ("Neural Network Feedforward", "Use the 6.7.9 steering controller and Mazda neural feedforward model after the next startup."),
+  "MazdaTi1NNFFLite": ("NNFF Lite", "Use the 6.7.9 torque-space controller after the next startup when Neural Network Feedforward is off."),
   "RadarInterceptorEnabled": ("Radar Interceptor", "Enable for a fitted Radar Interceptor."),
   "NoMRCC": ("No Factory Radar Cruise", "Enable when Mazda Radar Cruise Control is absent."),
   "NoFSC": ("No Forward Camera", "Enable when the factory forward sensing camera is absent."),
@@ -19,6 +22,8 @@ GEN1_SETTINGS = frozenset(("TorqueInterceptorEnabled", "RadarInterceptorEnabled"
 
 def capability(cp, key):
   if cp is None or cp.brand != "mazda" or cp.notCar:
+    return None
+  if key in ("MazdaTi1NNFF", "MazdaTi1NNFFLite") and not cx5_ti1_supported(cp):
     return None
   flags = MazdaFlags(cp.flags)
   if key in GEN1_SETTINGS and not flags & MazdaFlags.GEN1:

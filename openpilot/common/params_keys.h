@@ -262,6 +262,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
 
     // Mazda interceptor configuration
     {"TorqueInterceptorEnabled", {PERSISTENT, BOOL, "0"}},
+    {"MazdaTi1NNFF", {PERSISTENT, BOOL, "0"}},
+    {"MazdaTi1NNFFLite", {PERSISTENT, BOOL, "0"}},
     {"RadarInterceptorEnabled", {PERSISTENT, BOOL, "0"}},
     {"NoMRCC", {PERSISTENT, BOOL, "0"}},
     {"NoFSC", {PERSISTENT, BOOL, "0"}},

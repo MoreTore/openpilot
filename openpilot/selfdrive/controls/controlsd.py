@@ -30,6 +30,8 @@ from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
 from openpilot.selfdrive.controls.lib.lateral_controller_factory import create_lateral_controller
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl
 from openpilot.selfdrive.modeld.constants import LAT_SMOOTH_SECONDS
+from openpilot.starpilot.car.mazda.ti1 import cx5_ti1_nnff_mode, cx5_ti1_smoothing
+from openpilot.starpilot.car.mazda.ti1_nnff import Cx5Ti1Nnff
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.starpilot.car.hyundai.lateral_fault import LateralFaultLatch
 from openpilot.starpilot.feature_runtime import enabled as feature_enabled
@@ -221,9 +223,14 @@ class Controls:
                            developer_tuning=read_tuning(self.params, self.CP))
     self.VM = VehicleModel(self.CP)
     self.LaC: LatControl
+    self.cx5_ti1_tau = cx5_ti1_smoothing(self.CP)
+    nnff_mode = cx5_ti1_nnff_mode(self.CP, self.params)
     self.LaC = create_lateral_controller(
-      self.CP, self.CI, DT_CTRL, mode=self.lateral_controller_selection.mode, turn_assist=self.vehicle_startup_preferences.turn_assist
+      self.CP, self.CI, DT_CTRL, mode=self.lateral_controller_selection.mode, turn_assist=self.vehicle_startup_preferences.turn_assist,
+      nnff_mode=nnff_mode,
     )
+    if isinstance(self.LaC, Cx5Ti1Nnff):
+      cloudlog.info({"event": "CX-5 TI1 NNFF selected", "mode": nnff_mode, "modelLoaded": self.LaC.nnff_loaded})
     self.lateral_gain_owner = create_gain_owner(self.params, self.CP, self.LaC)
     if isinstance(self.LaC, LatControlTorque):
       # Only the actual startup owner reads configuration; replay clones stay pure.
@@ -658,8 +665,9 @@ class Controls:
     kona_tau = getattr(self, "kona_smoothing", 0.)
     from openpilot.starpilot.car.subaru.smoothing import seconds as subaru_smooth_seconds, control_maximum
 
-    lat_delay = (self.sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS + subaru_smooth_seconds(CS.vEgo, control_maximum(self)) +
-                 kona_tau + getattr(self, "bolt_smoothing", 0.))
+    raw_lat_delay = self.sm["lateralDelay"].lateralDelay
+    lat_delay = (raw_lat_delay + LAT_SMOOTH_SECONDS + subaru_smooth_seconds(CS.vEgo, control_maximum(self)) +
+                 kona_tau + getattr(self, "bolt_smoothing", 0.) + getattr(self, "cx5_ti1_tau", 0.))
     if getattr(self, "volkswagen_smoothing", None) is not None:
       lat_delay += self.volkswagen_smoothing.seconds(int(self.sm.logMonoTime["modelV2"]), time.monotonic_ns())
       if isinstance(self.LaC, LatControlTorque) and self.LaC.chronos_response is not None:
@@ -805,8 +813,12 @@ class Controls:
     if cycle_timing is not None:
       cycle_timing.mark()
     self.LaC.turn_assist_maneuver = turn_admitted and direction * self.desired_curvature > 0.0
+    nnff_inputs = {}
+    if isinstance(self.LaC, Cx5Ti1Nnff) and self.LaC.nnff_loaded and self.sm.all_checks(['modelV2']):
+      nnff_inputs = {"calibrated_pose": self.calibrated_pose, "model_data": model_v2,
+                     "raw_lateral_delay": raw_lat_delay if self.sm.all_checks(['lateralDelay']) else None}
     steer, lateral_output, lac_log = self.LaC.update(
-      CC.latActive, CS, self.VM, lp, self.steer_limited_by_safety, self.desired_curvature, curvature_limited, lat_delay
+      CC.latActive, CS, self.VM, lp, self.steer_limited_by_safety, self.desired_curvature, curvature_limited, lat_delay, **nnff_inputs
     )
     actuators.torque = float(steer)
     if self.CP.steerControlType == car.CarParams.SteerControlType.curvature:

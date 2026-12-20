@@ -410,7 +410,8 @@ def selected_descriptor(cp, ci, controller):
   mode = str(getattr(controller, 'controller_mode', 'native'))
   policy = str(getattr(controller, 'controller_policy', None) or 'native_standard')
   conversion = ''
-  if isinstance(controller, LatControlTorque) and str(cp.steerControlType) == "torque" and cp.lateralTuning.which() == "torque":
+  # Replay rebuilds the registered torque controller and uses its FLM stage hooks.
+  if type(controller) is LatControlTorque and str(cp.steerControlType) == "torque" and cp.lateralTuning.which() == "torque":
     domain, stage = 'torque', 'torque-post-baseline-prefriction-v1'
     forward = controller.torque_from_lateral_accel
     function = getattr(forward, '__func__', forward)
