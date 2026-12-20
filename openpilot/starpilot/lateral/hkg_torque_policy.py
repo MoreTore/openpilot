@@ -39,6 +39,7 @@ def supported_torque_cp(cp, vehicles):
 
 class HKGShapedTorquePolicy:
   FACTOR_MULT = 1.0
+  pid_low_speed_factor_limit = math.inf
 
   def __init__(self, parent, cp):
     if not self.supported_cp(cp):
@@ -141,6 +142,14 @@ class HKGShapedTorquePolicy:
     if cs.vEgo < self.low_speed_reset_threshold:
       parent.pid.reset()
     freeze = safety_limited or cs.steeringPressed or cs.vEgo < self.low_speed_reset_threshold or unwind
+    # Preserve the friction input and its reversal timing. Only bound the error sent to the PID.
+    if lsf > self.pid_low_speed_factor_limit and kp > 0:
+      # Keep enough feedback to cancel opposing feedforward and accumulated I.
+      # Otherwise clipping P alone can reverse the requested direction.
+      bias = ff + parent.pid.i
+      opposing = abs(bias) if error * bias < 0 else 0.
+      bound = (kp + self.pid_low_speed_factor_limit) * abs(setpoint - measurement) + opposing
+      error = math.copysign(min(abs(error), bound / kp), error)
     pid_log.error = float(self.pid_error_context(error, setpoint, cs.vEgo))
     output = parent.torque_from_lateral_accel(
       parent.pid.update(pid_log.error, error_rate=-rate, speed=cs.vEgo, feedforward=ff, freeze_integrator=freeze), parent.torque_params

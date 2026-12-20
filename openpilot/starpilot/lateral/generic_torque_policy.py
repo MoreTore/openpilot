@@ -5,6 +5,7 @@ from math import copysign
 from numpy import interp
 
 from opendbc.car.hyundai.values import CAR, HyundaiFlags
+from opendbc.car.mazda.values import CAR as MAZDA, MazdaFlags
 from opendbc.car.toyota import legacy_advert_filter
 from opendbc.car.toyota.values import CAR as TOYOTA
 
@@ -14,7 +15,7 @@ from openpilot.common.scalar_clip import clip_scalar
 from openpilot.starpilot.lateral.controller_selection import generic_torque_supported
 from openpilot.starpilot.lateral.hkg_torque_policy import HKGShapedTorquePolicy
 from openpilot.starpilot.lateral.hkg_vehicle_shaping import get_hkg_canfd_base_friction_threshold
-from openpilot.starpilot.lateral.torque_shaping import get_standard_friction_threshold
+from openpilot.starpilot.lateral.torque_shaping import LOW_SPEED_X, LOW_SPEED_Y, get_standard_friction_threshold
 
 
 class GenericTorquePolicy(HKGShapedTorquePolicy):
@@ -22,6 +23,10 @@ class GenericTorquePolicy(HKGShapedTorquePolicy):
 
   def __init__(self, parent, cp):
     super().__init__(parent, cp)
+    if cp.carFingerprint == MAZDA.MAZDA_3_2019 and cp.flags & MazdaFlags.GEN2:
+      # TI2 can still be unwinding the previous command when the PID reverses.
+      # Hold the extra gain at the first nonzero speed knot instead of growing as 1/v².
+      self.pid_low_speed_factor_limit = (LOW_SPEED_Y[1] / LOW_SPEED_X[1]) ** 2
     self.hkg_canfd = bool(cp.brand == 'hyundai' and cp.flags & HyundaiFlags.CANFD and
                           not cp.flags & HyundaiFlags.CANFD_ANGLE_STEERING)
     self.sportage_hda1 = bool(self.hkg_canfd and cp.carFingerprint == CAR.KIA_SPORTAGE_5TH_GEN and
