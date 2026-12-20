@@ -32,6 +32,7 @@ def _domain(cp):
 def begin_applied_frame(owner):
   owner.learning_previous_applied_evidence = getattr(owner, 'learning_applied_evidence', None)
   owner.learning_applied_evidence = None
+  owner.learning_ti2_command = None
 
 
 def applied_snapshot(owner, cc, cs, output, *, apply_ns, state_ns):
@@ -72,6 +73,11 @@ def applied_snapshot(owner, cc, cs, output, *, apply_ns, state_ns):
       from opendbc.car.steering_projection import COMMAND_ONLY_CODECS, inspect_projection
 
       if projection.codec_id in COMMAND_ONLY_CODECS:
+        from openpilot.starpilot.flm.ti2_command_source import command_publication
+
+        if valid and cc.latActive and native_allowed and not fault and not override:
+          owner.learning_ti2_command = command_publication(
+            owner.CI, cc, output, projection, int(sm.logMonoTime['carControl']), int(state_ns), int(apply_ns))
         return None
       limited = inspect_projection(owner.CI, cc, output, projection) is not True
     else:

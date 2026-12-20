@@ -226,6 +226,18 @@ struct StarPilotCarState @0xf35cc4560bbf6ec2 {
   toyotaDashGap @41 :UInt8;  # 0 unavailable, 1 far, 2 medium, 3 close
   toyotaRadarBrakeHold @42 :Bool;  # paired carState is in the brake-only Prius radar hold
 
+  ti2SteeringCommand @43 :Ti2SteeringCommand;
+  struct Ti2SteeringCommand {
+    version @0 :UInt16;
+    frame @1 :UInt64;
+    controlMonoTime @2 :UInt64;
+    consumedStateMonoTime @3 :UInt64;
+    sendMonoTime @4 :UInt64;
+    requested @5 :Float64;
+    packet @6 :Data;
+    limited @7 :Bool;
+  }
+
   struct ToyotaCruise {
     version @0 :UInt16;
     status @1 :Text;

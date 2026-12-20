@@ -99,3 +99,62 @@ def test_mazda_3_2019_keeps_sigmoid_linear_interpolation():
     encoded = forward(demand, tune)
     assert encoded == pytest.approx(np.interp(demand, x, y), abs=1e-14)
     assert inverse(encoded, tune) == pytest.approx(demand, abs=1e-14)
+
+
+def test_ti2_command_publication_has_original_owner_and_cannot_read_as_applied():
+  from openpilot.cereal import messaging
+  from openpilot.starpilot.flm.evidence_hooks import begin_applied_frame
+  from openpilot.starpilot.flm.ti2_command_source import read_command_publication
+
+  ci = make_ti2(CAR.MAZDA_3_2019)
+  assert install_observer(ci)
+  cc = control(-.2)
+  output, _, projection = apply(ci, cc)
+  status = {'carControl': True, 'pandaStates': True}
+  sm = SimpleNamespace(valid=status, alive=status, seen=status, logMonoTime={'carControl': 1_000_000_000})
+  card = SimpleNamespace(CP=ci.CP, CI=ci, sm=sm)
+  begin_applied_frame(card)
+  assert applied_snapshot(card, cc, ci.CS.out, output, apply_ns=1_004_000_000, state_ns=1_002_000_000) is None
+  event = messaging.new_message('starpilotCarState', valid=True, logMonoTime=1_010_000_000)
+  event.starpilotCarState.ti2SteeringCommand = card.learning_ti2_command
+  result = read_command_publication(event.as_reader())
+  assert result.controlMonoTime == 1_000_000_000
+  assert result.consumedStateMonoTime == 1_002_000_000
+  assert result.sendMonoTime == 1_004_000_000
+  assert result.requested == cc.actuators.torque
+  assert bytes(result.packet) == projection.can_data
+  assert result.limited is True
+  assert event.starpilotCarState.appliedEvidence.version == 0
+  event.logMonoTime = 1_045_000_000
+  assert read_command_publication(event.as_reader()) is None
+  begin_applied_frame(card)
+  assert card.learning_ti2_command is None
+  assert applied_snapshot(card, cc, ci.CS.out, output, apply_ns=1_040_000_000, state_ns=1_038_000_000) is None
+  assert card.learning_ti2_command is None
+
+
+def test_offline_audit_joins_ti2_receipt_to_original_card_publication(tmp_path):
+  from opendbc.car.mazda.tests.test_ti2_receipt import receipt
+  from openpilot.cereal import messaging
+  from tools.diagnostics.ti2_receipt_audit import audit
+
+  ci = make_ti2(CAR.MAZDA_3_2019)
+  assert install_observer(ci)
+  cc = control(.2)
+  output, _, witness = apply(ci, cc)
+  status = {'carControl': True, 'pandaStates': True}
+  sm = SimpleNamespace(valid=status, alive=status, seen=status, logMonoTime={'carControl': 1_000_000_000})
+  card = SimpleNamespace(CP=ci.CP, CI=ci, sm=sm)
+  assert applied_snapshot(card, cc, ci.CS.out, output, apply_ns=1_004_000_000, state_ns=1_002_000_000) is None
+  send = messaging.new_message('sendcan', 1, valid=True, logMonoTime=1_004_000_000)
+  send.sendcan[0] = {'address': 0x249, 'dat': witness.can_data, 'src': 1}
+  report = messaging.new_message('can', 2, valid=True, logMonoTime=1_012_000_000)
+  report.can[0] = {'address': 0x249, 'dat': witness.can_data, 'src': 129}
+  address, data, bus = receipt(witness.can_data[6], witness.final_raw, witness.final_raw - 1)
+  report.can[1] = {'address': address, 'dat': data, 'src': bus}
+  publication = messaging.new_message('starpilotCarState', valid=True, logMonoTime=1_015_000_000)
+  publication.starpilotCarState.ti2SteeringCommand = card.learning_ti2_command
+  path = tmp_path / 'rlog'
+  path.write_bytes(send.to_bytes() + report.to_bytes() + publication.to_bytes())
+  counts = audit([path])
+  assert counts['matched'] == counts['matched_card_sources'] == counts['different_offset'] == 1

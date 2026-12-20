@@ -1235,6 +1235,16 @@ class Car:
         companion = learning_companion
       except Exception:
         self._clear_learning_evidence()
+    ti2_command = getattr(self, 'learning_ti2_command', None)
+    if ti2_command is not None:
+      self.learning_ti2_command = None
+      try:
+        ti2_companion = (companion.as_reader().as_builder() if companion is not None else
+          messaging.new_message('starpilotCarState', valid=bool(cs_send.valid), logMonoTime=int(cs_send.logMonoTime)))
+        ti2_companion.starpilotCarState.ti2SteeringCommand = ti2_command
+        companion = ti2_companion
+      except (AttributeError, TypeError, ValueError, RuntimeError):
+        pass  # Diagnostic publication cannot affect steering.
     publication = getattr(self, 'learning_feedback_publication', None)
     if publication is not None:
       try:
@@ -1490,6 +1500,7 @@ class Car:
     self.learning_feedback_publication = None
     self.learning_stamp_observer = None
     self.learning_applied_evidence = self.learning_previous_applied_evidence = None
+    self.learning_ti2_command = None
     self.learning_send_mono_ns = self.learning_send_committed_mono_ns = 0
     self.learning_car_state_source_ns = 0
 
