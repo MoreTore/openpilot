@@ -581,13 +581,16 @@ class Controls:
     # accel PID loop
     publish_takeoff_state = getattr(self.LoC, 'takeoff_starting', False)
     longitudinal_context = self.longitudinal_inputs.context(CC.longActive)
+    stock_acc_active = (CC.longActive and self.CP.brand == 'mazda' and
+                        longitudinal_context.experimental_mode is not True and self.params.get_bool("BlendedACC"))
     pid_accel_limits = self.CI.get_pid_accel_limits(
       self.CP, CS.vEgo, CS.vCruise * CV.KPH_TO_MS, faster_takeoffs=longitudinal_context.faster_takeoffs)
     from opendbc.car.tesla.preap.pedal_profile import accel_limits as preap_pedal_limits
 
     pid_accel_limits = preap_pedal_limits(self.CP, CS.vEgo, getattr(self.sm['selfdriveState'].personality, 'raw', 1), pid_accel_limits)
     longitudinal_output = self.LoC.update(
-      CC.longActive or software_cruise_active, CS, long_plan.aTarget, long_plan.shouldStop, pid_accel_limits, context=longitudinal_context
+      CC.longActive or software_cruise_active, CS, long_plan.aTarget, long_plan.shouldStop, pid_accel_limits,
+      context=longitudinal_context, stock_acc_active=stock_acc_active,
     )
     actuators.accel = final_output(longitudinal_output)
     if self.longitudinal_inputs.publish_state or publish_takeoff_state or getattr(self.LoC, 'mazda_gen2_start', False):
