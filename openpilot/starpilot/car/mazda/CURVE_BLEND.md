@@ -1,8 +1,16 @@
 # Mazda3 curve comparison
 
-This opt-in shadow controller is for the MAZDA_3_2019 fingerprint. It reads existing messages and writes a local comparison to stdout. It has no publisher, CAN transport, manager entry or connection to the steering output. Installing this commit alone does not activate anything.
+The comparison is off by default and only available for the MAZDA_3_2019 torque interface. The existing tune always controls steering. The separate comparison process has no publisher or CAN transport.
 
-## Running a comparison
+## In the car
+
+While parked, go to **Driving Controls → Vehicle Settings → Compare blended curves** and confirm. The manager starts the comparison on the next drive when the vehicle matches. Return to the same page after parking to see the last summary or turn the comparison off. The setting persists across drives.
+
+The first second of each uninterrupted active stretch is excluded. Prediction error compares the speed-only and blended fits to the same post-limit steering observations. Command difference is the RMS difference between the proposed and actual requested steering. Opposite requests count only when both magnitudes exceed 0.05. These are normalized command comparisons. The vehicle's response to the proposed command remains unknown.
+
+The managed process stores one bounded summary beside the Params namespace, updated once a minute and on normal exit. It retains no individual frames, routes or locations. The summary remains visible after switching off until another comparison replaces it. This process is separate from the standalone CSV tool.
+
+## Standalone replay or bench comparison
 
 In the built checkout with the StarPilot environment active, run the following alongside a compatible replay or bench feed. Stop with Ctrl+C. The CSV contains vehicle telemetry and should stay private.
 
@@ -38,5 +46,5 @@ A run is flagged for yaw error above 0.1 rad/s in magnitude, excessive wheel rat
 Run the focused tests from the repository root with the project's Python environment.
 
 ```sh
-python -m unittest openpilot.starpilot.car.mazda.tests.test_curve_blend
+python -m pytest openpilot/starpilot/car/mazda/tests/test_curve*.py
 ```

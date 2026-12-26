@@ -96,6 +96,7 @@ class Samples(dict):
       self.events.append(event)
       self[key] = event.init(key)
     self["carParams"].carFingerprint = "MAZDA_3_2019"
+    self["carParams"].brand = "mazda"
     self["carParams"].lateralTuning.init("torque")
     self["carState"].canValid = True
     self["carState"].vEgo = 20.

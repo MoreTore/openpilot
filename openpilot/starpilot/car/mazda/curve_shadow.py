@@ -6,6 +6,7 @@ import time
 
 from openpilot.selfdrive.locationd.helpers import Pose, PoseCalibrator
 from openpilot.starpilot.car.mazda.curve_blend import CurveBlend
+from openpilot.starpilot.car.mazda.curve_comparison import supported
 
 # The old recordings called vehicleParameters "liveParameters".
 MAX_AGE_MS = {"carParams": 75000, "carState": 50, "carControl": 50, "carOutput": 50,
@@ -27,7 +28,8 @@ class Shadow:
 
     cp, cs, cc = sm["carParams"], sm["carState"], sm["carControl"]
     offset, calib, motion = sm["vehicleParameters"], sm["extrinsicsCalibration"], sm["deviceMotion"]
-    if (cp.carFingerprint != "MAZDA_3_2019" or cp.lateralTuning.which() != "torque" or
+    if (not supported(cp) or cp.passive or
+        not abs(cc.actuators.torque) <= 1. or not abs(sm["carOutput"].actuatorsOutput.torque) <= 1. or
         not cc.latActive or not cs.canValid or cs.steeringPressed or cs.steeringDisengage or cs.vehicleSensorsInvalid or
         cs.steerFaultTemporary or cs.steerFaultPermanent or not offset.valid or not offset.angleOffsetValid or
         len(calib.rpyCalib) != 3 or not all(map(math.isfinite, calib.rpyCalib)) or not motion.angularVelocityDevice.valid or
