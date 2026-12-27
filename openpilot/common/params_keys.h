@@ -260,7 +260,9 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AlphaLongitudinalEnabled", {PERSISTENT, BOOL}},
     {"ExperimentalMode", {PERSISTENT, BOOL, "1"}},
 
-    // Mazda interceptor configuration
+    // Mazda steering configuration
+    {"Mazda3CenteredFeedforward", {PERSISTENT, BOOL, "0"}},
+    {"Mazda3CenteredFeedforwardDrive", {DONT_LOG, STRING}},
     {"TorqueInterceptorEnabled", {PERSISTENT, BOOL, "0"}},
     {"RadarInterceptorEnabled", {PERSISTENT, BOOL, "0"}},
     {"NoMRCC", {PERSISTENT, BOOL, "0"}},

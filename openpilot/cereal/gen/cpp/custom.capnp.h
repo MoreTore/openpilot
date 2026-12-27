@@ -262,6 +262,7 @@ enum class Status_f187d96cea4f09df: uint16_t {
 };
 CAPNP_DECLARE_ENUM(Status, f187d96cea4f09df);
 CAPNP_DECLARE_SCHEMA(c2243c65e0340384);
+CAPNP_DECLARE_SCHEMA(81bcf07bc261182a);
 CAPNP_DECLARE_SCHEMA(a92d1325b855c382);
 CAPNP_DECLARE_SCHEMA(88f71f4263677d19);
 CAPNP_DECLARE_SCHEMA(c5693d5da66b60b6);
@@ -1282,12 +1283,28 @@ struct StarPilotLateralState {
   class Reader;
   class Builder;
   class Pipeline;
+  struct Mazda3CenteredFeedforward;
   struct TorqueTuning;
   struct LaneCentering;
   struct FeedbackConsumption;
 
   struct _capnpPrivate {
-    CAPNP_DECLARE_STRUCT_HEADER(c2243c65e0340384, 4, 6)
+    CAPNP_DECLARE_STRUCT_HEADER(c2243c65e0340384, 4, 7)
+    #if !CAPNP_LITE
+    static constexpr ::capnp::_::RawBrandedSchema const* brand() { return &schema->defaultBrand; }
+    #endif  // !CAPNP_LITE
+  };
+};
+
+struct StarPilotLateralState::Mazda3CenteredFeedforward {
+  Mazda3CenteredFeedforward() = delete;
+
+  class Reader;
+  class Builder;
+  class Pipeline;
+
+  struct _capnpPrivate {
+    CAPNP_DECLARE_STRUCT_HEADER(81bcf07bc261182a, 7, 1)
     #if !CAPNP_LITE
     static constexpr ::capnp::_::RawBrandedSchema const* brand() { return &schema->defaultBrand; }
     #endif  // !CAPNP_LITE
@@ -9277,6 +9294,9 @@ public:
   inline bool hasTorqueTuning() const;
   inline  ::cereal::StarPilotLateralState::TorqueTuning::Reader getTorqueTuning() const;
 
+  inline bool hasMazda3CenteredFeedforward() const;
+  inline  ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Reader getMazda3CenteredFeedforward() const;
+
 private:
   ::capnp::_::StructReader _reader;
   template <typename, ::capnp::Kind>
@@ -9371,6 +9391,13 @@ public:
   inline void adoptTorqueTuning(::capnp::Orphan< ::cereal::StarPilotLateralState::TorqueTuning>&& value);
   inline ::capnp::Orphan< ::cereal::StarPilotLateralState::TorqueTuning> disownTorqueTuning();
 
+  inline bool hasMazda3CenteredFeedforward();
+  inline  ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Builder getMazda3CenteredFeedforward();
+  inline void setMazda3CenteredFeedforward( ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Reader value);
+  inline  ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Builder initMazda3CenteredFeedforward();
+  inline void adoptMazda3CenteredFeedforward(::capnp::Orphan< ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward>&& value);
+  inline ::capnp::Orphan< ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward> disownMazda3CenteredFeedforward();
+
 private:
   ::capnp::_::StructBuilder _builder;
   template <typename, ::capnp::Kind>
@@ -9395,6 +9422,134 @@ public:
   inline  ::cereal::StarPilotLateralState::FeedbackConsumption::Pipeline getFeedbackConsumption();
   inline  ::cereal::LiveTrackingApplication::Pipeline getTrackingApplication();
   inline  ::cereal::StarPilotLateralState::TorqueTuning::Pipeline getTorqueTuning();
+  inline  ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Pipeline getMazda3CenteredFeedforward();
+private:
+  ::capnp::AnyPointer::Pipeline _typeless;
+  friend class ::capnp::PipelineHook;
+  template <typename, ::capnp::Kind>
+  friend struct ::capnp::ToDynamic_;
+};
+#endif  // !CAPNP_LITE
+
+class StarPilotLateralState::Mazda3CenteredFeedforward::Reader {
+public:
+  typedef Mazda3CenteredFeedforward Reads;
+
+  Reader() = default;
+  inline explicit Reader(::capnp::_::StructReader base): _reader(base) {}
+
+  inline ::capnp::MessageSize totalSize() const {
+    return _reader.totalSize().asPublic();
+  }
+
+#if !CAPNP_LITE
+  inline ::kj::StringTree toString() const {
+    return ::capnp::_::structString(_reader, *_capnpPrivate::brand());
+  }
+#endif  // !CAPNP_LITE
+
+  inline  ::uint16_t getVersion() const;
+
+  inline  ::uint64_t getCarControlMonoTime() const;
+
+  inline bool getLiveParametersCurrent() const;
+
+  inline bool getFeaturesValid() const;
+
+  inline bool hasFeatures() const;
+  inline  ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>::Reader getFeatures() const;
+
+  inline double getSpeedWeight() const;
+
+  inline double getRamp() const;
+
+  inline double getCorrection() const;
+
+  inline  ::uint64_t getVehicleParametersMonoTime() const;
+
+  inline double getBlendedCorrection() const;
+
+private:
+  ::capnp::_::StructReader _reader;
+  template <typename, ::capnp::Kind>
+  friend struct ::capnp::ToDynamic_;
+  template <typename, ::capnp::Kind>
+  friend struct ::capnp::_::PointerHelpers;
+  template <typename, ::capnp::Kind>
+  friend struct ::capnp::List;
+  friend class ::capnp::MessageBuilder;
+  friend class ::capnp::Orphanage;
+};
+
+class StarPilotLateralState::Mazda3CenteredFeedforward::Builder {
+public:
+  typedef Mazda3CenteredFeedforward Builds;
+
+  Builder() = delete;  // Deleted to discourage incorrect usage.
+                       // You can explicitly initialize to nullptr instead.
+  inline Builder(decltype(nullptr)) {}
+  inline explicit Builder(::capnp::_::StructBuilder base): _builder(base) {}
+  inline operator Reader() const { return Reader(_builder.asReader()); }
+  inline Reader asReader() const { return *this; }
+
+  inline ::capnp::MessageSize totalSize() const { return asReader().totalSize(); }
+#if !CAPNP_LITE
+  inline ::kj::StringTree toString() const { return asReader().toString(); }
+#endif  // !CAPNP_LITE
+
+  inline  ::uint16_t getVersion();
+  inline void setVersion( ::uint16_t value);
+
+  inline  ::uint64_t getCarControlMonoTime();
+  inline void setCarControlMonoTime( ::uint64_t value);
+
+  inline bool getLiveParametersCurrent();
+  inline void setLiveParametersCurrent(bool value);
+
+  inline bool getFeaturesValid();
+  inline void setFeaturesValid(bool value);
+
+  inline bool hasFeatures();
+  inline  ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>::Builder getFeatures();
+  inline void setFeatures( ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>::Reader value);
+  inline void setFeatures(::kj::ArrayPtr<const double> value);
+  inline  ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>::Builder initFeatures(unsigned int size);
+  inline void adoptFeatures(::capnp::Orphan< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>>&& value);
+  inline ::capnp::Orphan< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>> disownFeatures();
+
+  inline double getSpeedWeight();
+  inline void setSpeedWeight(double value);
+
+  inline double getRamp();
+  inline void setRamp(double value);
+
+  inline double getCorrection();
+  inline void setCorrection(double value);
+
+  inline  ::uint64_t getVehicleParametersMonoTime();
+  inline void setVehicleParametersMonoTime( ::uint64_t value);
+
+  inline double getBlendedCorrection();
+  inline void setBlendedCorrection(double value);
+
+private:
+  ::capnp::_::StructBuilder _builder;
+  template <typename, ::capnp::Kind>
+  friend struct ::capnp::ToDynamic_;
+  friend class ::capnp::Orphanage;
+  template <typename, ::capnp::Kind>
+  friend struct ::capnp::_::PointerHelpers;
+};
+
+#if !CAPNP_LITE
+class StarPilotLateralState::Mazda3CenteredFeedforward::Pipeline {
+public:
+  typedef Mazda3CenteredFeedforward Pipelines;
+
+  inline Pipeline(decltype(nullptr)): _typeless(nullptr) {}
+  inline explicit Pipeline(::capnp::AnyPointer::Pipeline&& typeless)
+      : _typeless(kj::mv(typeless)) {}
+
 private:
   ::capnp::AnyPointer::Pipeline _typeless;
   friend class ::capnp::PipelineHook;
@@ -27573,6 +27728,209 @@ inline void StarPilotLateralState::Builder::adoptTorqueTuning(
 inline ::capnp::Orphan< ::cereal::StarPilotLateralState::TorqueTuning> StarPilotLateralState::Builder::disownTorqueTuning() {
   return ::capnp::_::PointerHelpers< ::cereal::StarPilotLateralState::TorqueTuning>::disown(_builder.getPointerField(
       ::capnp::bounded<5>() * ::capnp::POINTERS));
+}
+
+inline bool StarPilotLateralState::Reader::hasMazda3CenteredFeedforward() const {
+  return !_reader.getPointerField(
+      ::capnp::bounded<6>() * ::capnp::POINTERS).isNull();
+}
+inline bool StarPilotLateralState::Builder::hasMazda3CenteredFeedforward() {
+  return !_builder.getPointerField(
+      ::capnp::bounded<6>() * ::capnp::POINTERS).isNull();
+}
+inline  ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Reader StarPilotLateralState::Reader::getMazda3CenteredFeedforward() const {
+  return ::capnp::_::PointerHelpers< ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward>::get(_reader.getPointerField(
+      ::capnp::bounded<6>() * ::capnp::POINTERS));
+}
+inline  ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Builder StarPilotLateralState::Builder::getMazda3CenteredFeedforward() {
+  return ::capnp::_::PointerHelpers< ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward>::get(_builder.getPointerField(
+      ::capnp::bounded<6>() * ::capnp::POINTERS));
+}
+#if !CAPNP_LITE
+inline  ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Pipeline StarPilotLateralState::Pipeline::getMazda3CenteredFeedforward() {
+  return  ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Pipeline(_typeless.getPointerField(6));
+}
+#endif  // !CAPNP_LITE
+inline void StarPilotLateralState::Builder::setMazda3CenteredFeedforward( ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Reader value) {
+  ::capnp::_::PointerHelpers< ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward>::set(_builder.getPointerField(
+      ::capnp::bounded<6>() * ::capnp::POINTERS), value);
+}
+inline  ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward::Builder StarPilotLateralState::Builder::initMazda3CenteredFeedforward() {
+  return ::capnp::_::PointerHelpers< ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward>::init(_builder.getPointerField(
+      ::capnp::bounded<6>() * ::capnp::POINTERS));
+}
+inline void StarPilotLateralState::Builder::adoptMazda3CenteredFeedforward(
+    ::capnp::Orphan< ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward>&& value) {
+  ::capnp::_::PointerHelpers< ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward>::adopt(_builder.getPointerField(
+      ::capnp::bounded<6>() * ::capnp::POINTERS), kj::mv(value));
+}
+inline ::capnp::Orphan< ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward> StarPilotLateralState::Builder::disownMazda3CenteredFeedforward() {
+  return ::capnp::_::PointerHelpers< ::cereal::StarPilotLateralState::Mazda3CenteredFeedforward>::disown(_builder.getPointerField(
+      ::capnp::bounded<6>() * ::capnp::POINTERS));
+}
+
+inline  ::uint16_t StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getVersion() const {
+  return _reader.getDataField< ::uint16_t>(
+      ::capnp::bounded<0>() * ::capnp::ELEMENTS);
+}
+
+inline  ::uint16_t StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getVersion() {
+  return _builder.getDataField< ::uint16_t>(
+      ::capnp::bounded<0>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setVersion( ::uint16_t value) {
+  _builder.setDataField< ::uint16_t>(
+      ::capnp::bounded<0>() * ::capnp::ELEMENTS, value);
+}
+
+inline  ::uint64_t StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getCarControlMonoTime() const {
+  return _reader.getDataField< ::uint64_t>(
+      ::capnp::bounded<1>() * ::capnp::ELEMENTS);
+}
+
+inline  ::uint64_t StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getCarControlMonoTime() {
+  return _builder.getDataField< ::uint64_t>(
+      ::capnp::bounded<1>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setCarControlMonoTime( ::uint64_t value) {
+  _builder.setDataField< ::uint64_t>(
+      ::capnp::bounded<1>() * ::capnp::ELEMENTS, value);
+}
+
+inline bool StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getLiveParametersCurrent() const {
+  return _reader.getDataField<bool>(
+      ::capnp::bounded<16>() * ::capnp::ELEMENTS);
+}
+
+inline bool StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getLiveParametersCurrent() {
+  return _builder.getDataField<bool>(
+      ::capnp::bounded<16>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setLiveParametersCurrent(bool value) {
+  _builder.setDataField<bool>(
+      ::capnp::bounded<16>() * ::capnp::ELEMENTS, value);
+}
+
+inline bool StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getFeaturesValid() const {
+  return _reader.getDataField<bool>(
+      ::capnp::bounded<17>() * ::capnp::ELEMENTS);
+}
+
+inline bool StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getFeaturesValid() {
+  return _builder.getDataField<bool>(
+      ::capnp::bounded<17>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setFeaturesValid(bool value) {
+  _builder.setDataField<bool>(
+      ::capnp::bounded<17>() * ::capnp::ELEMENTS, value);
+}
+
+inline bool StarPilotLateralState::Mazda3CenteredFeedforward::Reader::hasFeatures() const {
+  return !_reader.getPointerField(
+      ::capnp::bounded<0>() * ::capnp::POINTERS).isNull();
+}
+inline bool StarPilotLateralState::Mazda3CenteredFeedforward::Builder::hasFeatures() {
+  return !_builder.getPointerField(
+      ::capnp::bounded<0>() * ::capnp::POINTERS).isNull();
+}
+inline  ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>::Reader StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getFeatures() const {
+  return ::capnp::_::PointerHelpers< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>>::get(_reader.getPointerField(
+      ::capnp::bounded<0>() * ::capnp::POINTERS));
+}
+inline  ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>::Builder StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getFeatures() {
+  return ::capnp::_::PointerHelpers< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>>::get(_builder.getPointerField(
+      ::capnp::bounded<0>() * ::capnp::POINTERS));
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setFeatures( ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>::Reader value) {
+  ::capnp::_::PointerHelpers< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>>::set(_builder.getPointerField(
+      ::capnp::bounded<0>() * ::capnp::POINTERS), value);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setFeatures(::kj::ArrayPtr<const double> value) {
+  ::capnp::_::PointerHelpers< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>>::set(_builder.getPointerField(
+      ::capnp::bounded<0>() * ::capnp::POINTERS), value);
+}
+inline  ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>::Builder StarPilotLateralState::Mazda3CenteredFeedforward::Builder::initFeatures(unsigned int size) {
+  return ::capnp::_::PointerHelpers< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>>::init(_builder.getPointerField(
+      ::capnp::bounded<0>() * ::capnp::POINTERS), size);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::adoptFeatures(
+    ::capnp::Orphan< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>>&& value) {
+  ::capnp::_::PointerHelpers< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>>::adopt(_builder.getPointerField(
+      ::capnp::bounded<0>() * ::capnp::POINTERS), kj::mv(value));
+}
+inline ::capnp::Orphan< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>> StarPilotLateralState::Mazda3CenteredFeedforward::Builder::disownFeatures() {
+  return ::capnp::_::PointerHelpers< ::capnp::List<double,  ::capnp::Kind::PRIMITIVE>>::disown(_builder.getPointerField(
+      ::capnp::bounded<0>() * ::capnp::POINTERS));
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getSpeedWeight() const {
+  return _reader.getDataField<double>(
+      ::capnp::bounded<2>() * ::capnp::ELEMENTS);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getSpeedWeight() {
+  return _builder.getDataField<double>(
+      ::capnp::bounded<2>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setSpeedWeight(double value) {
+  _builder.setDataField<double>(
+      ::capnp::bounded<2>() * ::capnp::ELEMENTS, value);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getRamp() const {
+  return _reader.getDataField<double>(
+      ::capnp::bounded<3>() * ::capnp::ELEMENTS);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getRamp() {
+  return _builder.getDataField<double>(
+      ::capnp::bounded<3>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setRamp(double value) {
+  _builder.setDataField<double>(
+      ::capnp::bounded<3>() * ::capnp::ELEMENTS, value);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getCorrection() const {
+  return _reader.getDataField<double>(
+      ::capnp::bounded<4>() * ::capnp::ELEMENTS);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getCorrection() {
+  return _builder.getDataField<double>(
+      ::capnp::bounded<4>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setCorrection(double value) {
+  _builder.setDataField<double>(
+      ::capnp::bounded<4>() * ::capnp::ELEMENTS, value);
+}
+
+inline  ::uint64_t StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getVehicleParametersMonoTime() const {
+  return _reader.getDataField< ::uint64_t>(
+      ::capnp::bounded<5>() * ::capnp::ELEMENTS);
+}
+
+inline  ::uint64_t StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getVehicleParametersMonoTime() {
+  return _builder.getDataField< ::uint64_t>(
+      ::capnp::bounded<5>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setVehicleParametersMonoTime( ::uint64_t value) {
+  _builder.setDataField< ::uint64_t>(
+      ::capnp::bounded<5>() * ::capnp::ELEMENTS, value);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getBlendedCorrection() const {
+  return _reader.getDataField<double>(
+      ::capnp::bounded<6>() * ::capnp::ELEMENTS);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getBlendedCorrection() {
+  return _builder.getDataField<double>(
+      ::capnp::bounded<6>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setBlendedCorrection(double value) {
+  _builder.setDataField<double>(
+      ::capnp::bounded<6>() * ::capnp::ELEMENTS, value);
 }
 
 inline  ::uint16_t StarPilotLateralState::TorqueTuning::Reader::getVersion() const {

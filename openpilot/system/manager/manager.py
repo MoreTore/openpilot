@@ -9,6 +9,7 @@ import traceback
 from openpilot.starpilot.drive_state.owner import DriveStateOwner
 from openpilot.starpilot.drive_state.evidence import PhysicalSource
 from openpilot.starpilot.bookmark_state import clear_bookmark_checkpoint
+from openpilot.starpilot.car.mazda import centered_feedforward_settings
 from openpilot.cereal import log
 import openpilot.cereal.messaging as messaging
 from openpilot.common.utils import atomic_write
@@ -180,6 +181,7 @@ def manager_thread(nvme_fallback: NvmeFallback | None = None) -> bool:
 
   started_prev = False
   ignition_prev = False
+  initial_drive_state = True
 
   while True:
     sm.update(1000)
@@ -198,6 +200,13 @@ def manager_thread(nvme_fallback: NvmeFallback | None = None) -> bool:
     # update offroad state for services that don't subscribe to deviceState
     if started != started_prev:
       params.put_bool("IsOffroad", not started, block=True)
+
+    if started and not started_prev:
+      centered_feedforward_settings.freeze_drive_selection(params)
+    elif not started and sm.updated["deviceState"] and sm.valid["deviceState"] and (started_prev or initial_drive_state):
+      params.remove(centered_feedforward_settings.DRIVE_KEY)
+    if sm.updated["deviceState"] and sm.valid["deviceState"]:
+      initial_drive_state = False
 
     started_prev = started
     ignition_prev = ignition

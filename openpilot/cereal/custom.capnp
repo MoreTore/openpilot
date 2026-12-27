@@ -923,6 +923,20 @@ struct StarPilotLateralState @0xc2243c65e0340384 {
   feedbackConsumption @11 :FeedbackConsumption;
   trackingApplication @12 :LiveTrackingApplication;
   torqueTuning @13 :TorqueTuning;
+  mazda3CenteredFeedforward @14 :Mazda3CenteredFeedforward;
+
+  struct Mazda3CenteredFeedforward {
+    version @0 :UInt16;
+    carControlMonoTime @1 :UInt64;
+    liveParametersCurrent @2 :Bool;
+    featuresValid @3 :Bool;
+    features @4 :List(Float64);
+    speedWeight @5 :Float64;
+    ramp @6 :Float64;
+    correction @7 :Float64;
+    vehicleParametersMonoTime @8 :UInt64;
+    blendedCorrection @9 :Float64;
+  }
 
   struct TorqueTuning {
     version @0 :UInt16;

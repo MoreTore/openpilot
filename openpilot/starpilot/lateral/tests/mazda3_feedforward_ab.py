@@ -14,6 +14,7 @@ from opendbc.car import gen_empty_fingerprint
 from opendbc.car.mazda.interface import CarInterface
 from opendbc.car.mazda.values import CAR
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
+from openpilot.starpilot.car.mazda.centered_feedforward import adjust_feedforward, bounded_correction
 from openpilot.starpilot.lateral.controller_selection import ControllerMode
 from openpilot.starpilot.lateral.torque_shaping import UNWIND_D_DES_THRESHOLD, UNWIND_LAT_ACCEL_NEAR_ZERO
 
@@ -40,7 +41,7 @@ def validate(data):
     raise ValueError("Outside the study speed range")
   if data["marker"].shape != () or data["marker"].dtype.kind not in "iu" or not 1 <= int(data["marker"]) < len(t):
     raise ValueError("Invalid event marker")
-  delta = data["weight"] * np.clip(data["inputs"] @ BETA, -.6, .6)
+  delta = data["weight"] * np.array([bounded_correction(row) for row in data["inputs"]])
   if not np.allclose(delta, data["expected"], atol=1e-10, rtol=0):
     raise ValueError("Mismatch with the frozen offline calculation")
   return delta
@@ -58,7 +59,7 @@ def _replay(data, delta):
     unwind = (ref - data["target"][j-1]) / DT < UNWIND_D_DES_THRESHOLD and abs(ref) < UNWIND_LAT_ACCEL_NEAR_ZERO
     # The controller's internal sign is opposite the left-positive fit.
     pid = ctrl.pid.update(float(data["error"][j]), speed=float(data["speed"][j]),
-                          feedforward=float(data["ff"][j] - delta[j]), freeze_integrator=bool(data["limited"][j] or unwind))
+                          feedforward=adjust_feedforward(float(data["ff"][j]), float(delta[j])), freeze_integrator=bool(data["limited"][j] or unwind))
     result[j-1] = ctrl.pid.i, -ctrl.torque_from_lateral_accel(pid, ctrl.torque_params)
   return result
 

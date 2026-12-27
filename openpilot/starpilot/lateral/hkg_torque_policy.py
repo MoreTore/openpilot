@@ -45,6 +45,7 @@ class HKGShapedTorquePolicy:
     if not self.supported_cp(cp):
       raise ValueError("Unsupported HKG torque profile")
     self.parent = parent
+    self.centered_feedforward = None
     self.dt = parent.dt
     parent.pid = PIDController([INTERP_SPEEDS, KP_INTERP], KI, rate=1 / self.dt)
     parent.update_limits()
@@ -98,6 +99,8 @@ class HKGShapedTorquePolicy:
     measurement = -vm.calc_curvature(math.radians(cs.steeringAngleDeg - params.angleOffsetDeg), cs.vEgo, params.roll) * cs.vEgo**2
     future = curvature * cs.vEgo**2
     if not active:
+      if self.centered_feedforward is not None:
+        self.centered_feedforward.reset()
       parent.pid.reset()
       self.curvature_buffer.append(curvature)
       self.previous_measurement = measurement
@@ -150,6 +153,8 @@ class HKGShapedTorquePolicy:
       opposing = abs(bias) if error * bias < 0 else 0.
       bound = (kp + self.pid_low_speed_factor_limit) * abs(setpoint - measurement) + opposing
       error = math.copysign(min(abs(error), bound / kp), error)
+    if self.centered_feedforward is not None:
+      ff = self.centered_feedforward.apply(ff, cs, future, params)
     pid_log.error = float(self.pid_error_context(error, setpoint, cs.vEgo))
     output = parent.torque_from_lateral_accel(
       parent.pid.update(pid_log.error, error_rate=-rate, speed=cs.vEgo, feedforward=ff, freeze_integrator=freeze), parent.torque_params

@@ -43,3 +43,20 @@ def test_refuse_mismatched_fixture(key, bad):
   a[key][50] = bad
   with pytest.raises(ValueError):
     compare(a, "both")
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+def test_candidate_can_reverse_prelimit_request_on_straight(side):
+  a = window()
+  a["ff"] = np.full_like(a["t"], side * .15)
+  a["request"] = np.full_like(a["t"], -side * (.3 * np.tanh(2.3 * .15) + .134 * .15))
+  # A sustained bank contributes a nonzero magnitude term even at zero plan.
+  a["inputs"][:, 0] = 0.
+  a["inputs"][:, 6] = .8
+  a["inputs"][:, 7] = .7
+  if side < 0:
+    a["inputs"][:, 3] = -4.
+  a["expected"][:] = a["inputs"] @ BETA
+  result = compare(a, "both")
+  assert result["opposite_at_marker"]
+  assert result["original"] * side < 0 < result["centered"] * side

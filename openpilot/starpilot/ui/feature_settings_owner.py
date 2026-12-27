@@ -58,7 +58,7 @@ from openpilot.starpilot.speed_limits.runtime_settings import (
 )
 from openpilot.starpilot.aol.vehicle import policy_for as aol_policy_for
 from openpilot.starpilot.car.hyundai import software_cruise_settings as hyundai_software_cruise, stock_slc_settings
-from openpilot.starpilot.car.mazda import curve_comparison, interceptor_settings
+from openpilot.starpilot.car.mazda import centered_feedforward_settings, curve_comparison, interceptor_settings
 from openpilot.starpilot.car.subaru import software_cruise_settings as subaru_software_cruise
 from openpilot.starpilot.car.volkswagen.preferences import MUTE_CLUSTER_TAKEOVER, cluster_takeover_mute_supported
 from openpilot.starpilot.feature_capabilities import longitudinal_supported as feature_longitudinal_supported
@@ -1475,6 +1475,8 @@ class FeatureSettingsOwner:
       return self._apply_toyota_dash_gap(request)
     if key == "ToyotaEnhancedBsm":
       return self._apply_enhanced_bsm(request)
+    if key == centered_feedforward_settings.KEY:
+      return centered_feedforward_settings.apply(self, request)
     if key == curve_comparison.KEY:
       return curve_comparison.apply(self, request)
     if key in interceptor_settings.LABELS:

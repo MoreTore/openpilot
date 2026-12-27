@@ -224,6 +224,14 @@ class Controls:
     self.LaC = create_lateral_controller(
       self.CP, self.CI, DT_CTRL, mode=self.lateral_controller_selection.mode, turn_assist=self.vehicle_startup_preferences.turn_assist
     )
+    from openpilot.starpilot.car.mazda import centered_feedforward_settings
+
+    self.mazda3_centered_ff = None
+    if isinstance(self.LaC, LatControlTorque) and centered_feedforward_settings.enabled_for_drive(self.params, self.CP, self.LaC.controller_mode):
+      from openpilot.starpilot.car.mazda.centered_feedforward import CenteredFeedforward
+
+      self.mazda3_centered_ff = CenteredFeedforward()
+      self.LaC.starpilot_extension.policy.centered_feedforward = self.mazda3_centered_ff
     self.lateral_gain_owner = create_gain_owner(self.params, self.CP, self.LaC)
     if isinstance(self.LaC, LatControlTorque):
       # Only the actual startup owner reads configuration; replay clones stay pure.
@@ -238,6 +246,7 @@ class Controls:
           "source": self.lateral_controller_selection.source,
           "vehicle": self.CP.carFingerprint,
           "policy": self.LaC.controller_policy,
+          "mazda3CenteredFeedforward": self.mazda3_centered_ff is not None,
           "automaticLearning": self.torque_learning_allowed,
           "startupParameterSource": "vehicle",
           "manualCoordinateStatus": self.LaC.manual_flm_status,
@@ -366,7 +375,12 @@ class Controls:
       self.lateral_gain_owner.refresh()
 
     # Update VehicleModel
-    lp = self.sm['vehicleParameters']
+    centered_ff = getattr(self, 'mazda3_centered_ff', None)
+    if centered_ff is None:
+      lp = self.sm['vehicleParameters']
+    else:
+      now_ns = self.sm.logMonoTime['selfdriveState'] if os.getenv('REPLAY') == '1' else time.monotonic_ns()
+      lp = centered_ff.vehicle_parameters(self.sm, now_ns, self.CP.steerRatio)
     x = max(lp.stiffnessFactor, 0.1)
     sr = max(lp.steerRatio, 0.1)
     torque_extension = getattr(self.LaC, 'starpilot_extension', None)
@@ -1042,6 +1056,9 @@ class Controls:
     )
     from openpilot.starpilot.lateral.applied_tuning import write_applied_tuning
     write_applied_tuning(feedback.starpilotLateralState, self.LaC, getattr(self, 'torque_host', None))
+    centered_ff = getattr(self, 'mazda3_centered_ff', None)
+    if centered_ff is not None:
+      centered_ff.write_diagnostics(feedback.starpilotLateralState, cc_send.logMonoTime)
     automatic = getattr(self, 'global_learning', None)
     if automatic is not None:
       try:

@@ -1,12 +1,12 @@
 """Confirmation text for parked vehicle preferences."""
 
-from openpilot.starpilot.car.mazda import curve_comparison, interceptor_settings
+from openpilot.starpilot.car.mazda import centered_feedforward_settings, curve_comparison, interceptor_settings
 from openpilot.starpilot.car.volkswagen.preferences import MUTE_CLUSTER_TAKEOVER
 
 VEHICLE_BOOL_KEYS = frozenset((MUTE_CLUSTER_TAKEOVER, "KonaRadarTesting", "AlphaLongitudinalEnabled", "SubaruAvhStartup", "SubaruStopStartOff", "SubaruSNG",
                               "SubaruRedneckCruise", "RedneckCruise", "SLCCruiseAdjustments", "ToyotaEnhancedBsm", "ToyotaDashDistanceSync",
                               "GMPedalLongitudinal", "DisableOpenpilotLongitudinal", "LongPitch", "VoltSNG", "SNGHack", "GMAutoHold", "VoltOnePedalMode",
-                              "TeslaCoopSteering", "TeslaAOLDisengageOnBrake", "TeslaSpeedSync", curve_comparison.KEY,
+                              "TeslaCoopSteering", "TeslaAOLDisengageOnBrake", "TeslaSpeedSync", curve_comparison.KEY, centered_feedforward_settings.KEY,
                               "RemoteStartBootsComma", "HKGRemoteStartBootsComma", "IgnoreIgnitionLine", "TeslaWakeOnCAN")) | interceptor_settings.LABELS.keys()
 
 
@@ -14,6 +14,10 @@ def confirmation_question(request):
   if request.value not in ("On", "Off"):
     raise ValueError("Unsupported vehicle preference value")
   verb = "Enable" if request.value == "On" else "Disable"
+  if request.key == centered_feedforward_settings.KEY:
+    if request.value == "On":
+      return "Enable experimental Mazda3 Centered Feedforward on the next drive? Closed-loop validation is incomplete."
+    return "Return to the original Mazda3 steering tune on the next drive?"
   if request.key == curve_comparison.KEY:
     return f"{verb} blended curve comparison for future drives? The existing tune will keep steering. Only a local summary is saved."
   from openpilot.starpilot.ui.panda_wake_feature import LABELS
