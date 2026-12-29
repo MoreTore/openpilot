@@ -1304,7 +1304,7 @@ struct StarPilotLateralState::Mazda3CenteredFeedforward {
   class Pipeline;
 
   struct _capnpPrivate {
-    CAPNP_DECLARE_STRUCT_HEADER(81bcf07bc261182a, 7, 1)
+    CAPNP_DECLARE_STRUCT_HEADER(81bcf07bc261182a, 11, 1)
     #if !CAPNP_LITE
     static constexpr ::capnp::_::RawBrandedSchema const* brand() { return &schema->defaultBrand; }
     #endif  // !CAPNP_LITE
@@ -9469,6 +9469,14 @@ public:
 
   inline double getBlendedCorrection() const;
 
+  inline double getDirectionalCorrection() const;
+
+  inline double getDirectionalFit() const;
+
+  inline double getBuildUpWeight() const;
+
+  inline double getPastPlan() const;
+
 private:
   ::capnp::_::StructReader _reader;
   template <typename, ::capnp::Kind>
@@ -9531,6 +9539,18 @@ public:
 
   inline double getBlendedCorrection();
   inline void setBlendedCorrection(double value);
+
+  inline double getDirectionalCorrection();
+  inline void setDirectionalCorrection(double value);
+
+  inline double getDirectionalFit();
+  inline void setDirectionalFit(double value);
+
+  inline double getBuildUpWeight();
+  inline void setBuildUpWeight(double value);
+
+  inline double getPastPlan();
+  inline void setPastPlan(double value);
 
 private:
   ::capnp::_::StructBuilder _builder;
@@ -27931,6 +27951,62 @@ inline double StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getBlen
 inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setBlendedCorrection(double value) {
   _builder.setDataField<double>(
       ::capnp::bounded<6>() * ::capnp::ELEMENTS, value);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getDirectionalCorrection() const {
+  return _reader.getDataField<double>(
+      ::capnp::bounded<7>() * ::capnp::ELEMENTS);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getDirectionalCorrection() {
+  return _builder.getDataField<double>(
+      ::capnp::bounded<7>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setDirectionalCorrection(double value) {
+  _builder.setDataField<double>(
+      ::capnp::bounded<7>() * ::capnp::ELEMENTS, value);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getDirectionalFit() const {
+  return _reader.getDataField<double>(
+      ::capnp::bounded<8>() * ::capnp::ELEMENTS);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getDirectionalFit() {
+  return _builder.getDataField<double>(
+      ::capnp::bounded<8>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setDirectionalFit(double value) {
+  _builder.setDataField<double>(
+      ::capnp::bounded<8>() * ::capnp::ELEMENTS, value);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getBuildUpWeight() const {
+  return _reader.getDataField<double>(
+      ::capnp::bounded<9>() * ::capnp::ELEMENTS);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getBuildUpWeight() {
+  return _builder.getDataField<double>(
+      ::capnp::bounded<9>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setBuildUpWeight(double value) {
+  _builder.setDataField<double>(
+      ::capnp::bounded<9>() * ::capnp::ELEMENTS, value);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Reader::getPastPlan() const {
+  return _reader.getDataField<double>(
+      ::capnp::bounded<10>() * ::capnp::ELEMENTS);
+}
+
+inline double StarPilotLateralState::Mazda3CenteredFeedforward::Builder::getPastPlan() {
+  return _builder.getDataField<double>(
+      ::capnp::bounded<10>() * ::capnp::ELEMENTS);
+}
+inline void StarPilotLateralState::Mazda3CenteredFeedforward::Builder::setPastPlan(double value) {
+  _builder.setDataField<double>(
+      ::capnp::bounded<10>() * ::capnp::ELEMENTS, value);
 }
 
 inline  ::uint16_t StarPilotLateralState::TorqueTuning::Reader::getVersion() const {

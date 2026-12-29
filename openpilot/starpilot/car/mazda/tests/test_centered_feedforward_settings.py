@@ -35,9 +35,9 @@ def selected(params, cp, mode=ControllerMode.STARPILOT):
 
 def test_registered_default_and_parked_owner(context):
   params, cp, permissions, owner = context
-  assert params.get_type(setting.KEY) == ParamKeyType.BOOL
-  assert params.get_default_value(setting.KEY) is False
-  assert setting.KEY in VEHICLE_BOOL_KEYS and not params.get_bool(setting.KEY)
+  assert params.get_type(setting.PREFERENCE_KEY) == ParamKeyType.BOOL
+  assert params.get_default_value(setting.PREFERENCE_KEY) is False
+  assert setting.KEY in VEHICLE_BOOL_KEYS and not params.get_bool(setting.PREFERENCE_KEY)
   assert not selected(params, cp)
   assert row_change(option(owner, parked=False)) is None
   row = option(owner)
@@ -54,13 +54,13 @@ def test_registered_default_and_parked_owner(context):
   assert not owner.apply(replace(request, capability=(CAR.MAZDA_3_2019, 0)))
   assert owner.apply(request)
   assert not owner.apply(request)  # stale source
-  assert params.get_bool(setting.KEY) and option(owner).value == "On"
+  assert params.get_bool(setting.PREFERENCE_KEY) and option(owner).value == "On"
   off = replace(row_change(option(owner)), confirmation=True)
   permissions["parked_preferences"] = False
   assert not owner.apply(off)
   permissions["parked_preferences"] = True
   assert owner.apply(off)
-  assert not params.get_bool(setting.KEY)
+  assert not params.get_bool(setting.PREFERENCE_KEY)
 
 
 def test_drive_latch_survives_controller_and_manager_restart(context, monkeypatch):
@@ -84,11 +84,11 @@ def test_drive_latch_survives_controller_and_manager_restart(context, monkeypatc
 
 def test_fingerprint_mode_and_invalid_inputs(context):
   params, cp, _, owner = context
-  Path(params.get_param_path(setting.KEY)).write_bytes(b"1\n")
+  Path(params.get_param_path(setting.PREFERENCE_KEY)).write_bytes(b"1\n")
   setting.freeze_drive_selection(params)
   assert not selected(params, cp)
   assert not option(owner).available
-  params.put_bool(setting.KEY, True, block=True)
+  params.put_bool(setting.PREFERENCE_KEY, True, block=True)
   params.remove(setting.DRIVE_KEY)
   setting.freeze_drive_selection(params)
   assert selected(params, cp)
@@ -102,3 +102,22 @@ def test_fingerprint_mode_and_invalid_inputs(context):
     other = cp.as_reader().as_builder()
     setattr(other, flag, True)
     assert not selected(params, other)
+
+
+def test_v1_confirmation_and_snapshot_do_not_migrate(context):
+  params, cp, _, owner = context
+  params.put_bool(setting.KEY, True, block=True)
+  params.put(setting.DRIVE_KEY, "boot-one:1", block=True)
+  assert option(owner).value == "Off"
+  assert not selected(params, cp)
+  row = option(owner)
+  legacy_request = replace(row_change(row), confirmation=True, capability=row.capability[:2])
+  assert not owner.apply(legacy_request)
+  assert not params.get_bool(setting.PREFERENCE_KEY)
+  assert owner.apply(replace(row_change(row), confirmation=True))
+  setting.freeze_drive_selection(params)
+  assert params.get(setting.DRIVE_KEY) == "boot-one:1"
+  assert not selected(params, cp)
+  params.remove(setting.DRIVE_KEY)
+  setting.freeze_drive_selection(params)
+  assert selected(params, cp)

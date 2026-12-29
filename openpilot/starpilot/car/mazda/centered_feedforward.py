@@ -3,6 +3,8 @@ from math import copysign, expm1, isfinite
 
 from numpy import interp
 
+from openpilot.starpilot.car.mazda.directional_feedforward import DirectionalCorrection
+
 # Frozen fit 79f21703841f1f016f3f255b47090371f95d3686f79f51650cb27634e84a937e.
 COEFFICIENTS = (0.2814988998652855, -0.24532706378404032, 0.34512086438551504, 0.14369171127610503,
                 -0.04136142711831925, 0.20499599515894568, 0.20214765494379403, 0.26305385840101303)
@@ -26,7 +28,8 @@ def adjust_feedforward(native_ff, left_correction):
 
 
 class CenteredFeedforward:
-  def __init__(self):
+  def __init__(self, *, directional=False):
+    self.directional = DirectionalCorrection() if directional else None
     self.now_ns = 0
     self.params_current = False
     self.last_vehicle_values = {}
@@ -34,6 +37,8 @@ class CenteredFeedforward:
     self.reset()
 
   def reset(self):
+    if self.directional is not None:
+      self.directional.reset()
     self.filters = None
     self.features = (0.,) * len(COEFFICIENTS)
     self.last_ns = None
@@ -73,6 +78,7 @@ class CenteredFeedforward:
     elapsed_ns = 0 if self.last_ns is None else now_ns - self.last_ns
     dt = (elapsed_ns if elapsed_ns > 0 else 0) * 1e-9
     self.last_ns = now_ns
+    restart = self.filters is None or not 0 < elapsed_ns <= MAX_STEP_NS
     if not valid:
       self.filters = None
       self.features = (0.,) * len(COEFFICIENTS)
@@ -82,7 +88,7 @@ class CenteredFeedforward:
     else:
       bank = roll * 9.81
       values = (plan, bank, bank, offset, offset)
-      if self.filters is None or not 0 < elapsed_ns <= MAX_STEP_NS:
+      if restart:
         self.filters = values
         self.block_start_ns = now_ns
         self.carry = copysign(max(0., abs(self.blended) - LIMIT * dt / RAMP_SECONDS), self.blended)
@@ -99,7 +105,12 @@ class CenteredFeedforward:
       self.blended = self.ramp * bounded_correction(self.features) + (1. - self.ramp) * self.carry
 
     self.valid = valid
-    self.correction = self.weight * self.blended
+    blended = self.blended
+    if self.directional is not None:
+      self.directional.update(now_ns, speed, plan, valid=valid, restart=restart, dt=dt,
+                              ramp=self.ramp, ramp_seconds=RAMP_SECONDS)
+      blended += self.directional.blended
+    self.correction = self.weight * blended
     return self.correction
 
   def apply(self, native_ff, cs, plan, lp):
@@ -111,7 +122,7 @@ class CenteredFeedforward:
 
   def write_diagnostics(self, state, car_control_mono_time):
     data = state.mazda3CenteredFeedforward
-    data.version = 1
+    data.version = 3 if self.directional is not None else 1
     data.carControlMonoTime = car_control_mono_time
     data.liveParametersCurrent = self.params_current
     data.featuresValid = self.valid
@@ -121,3 +132,9 @@ class CenteredFeedforward:
     data.correction = self.correction
     data.vehicleParametersMonoTime = self.source_ns
     data.blendedCorrection = self.blended
+    if self.directional is not None:
+      data.blendedCorrection = self.blended + self.directional.blended
+      data.directionalCorrection = self.weight * self.directional.blended
+      data.directionalFit = self.directional.fit
+      data.buildUpWeight = self.directional.build_weight
+      data.pastPlan = self.directional.past

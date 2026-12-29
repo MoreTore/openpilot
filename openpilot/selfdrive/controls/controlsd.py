@@ -230,7 +230,7 @@ class Controls:
     if isinstance(self.LaC, LatControlTorque) and centered_feedforward_settings.enabled_for_drive(self.params, self.CP, self.LaC.controller_mode):
       from openpilot.starpilot.car.mazda.centered_feedforward import CenteredFeedforward
 
-      self.mazda3_centered_ff = CenteredFeedforward()
+      self.mazda3_centered_ff = CenteredFeedforward(directional=True)
       self.LaC.starpilot_extension.policy.centered_feedforward = self.mazda3_centered_ff
     self.lateral_gain_owner = create_gain_owner(self.params, self.CP, self.LaC)
     if isinstance(self.LaC, LatControlTorque):

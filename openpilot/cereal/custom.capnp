@@ -936,6 +936,10 @@ struct StarPilotLateralState @0xc2243c65e0340384 {
     correction @7 :Float64;
     vehicleParametersMonoTime @8 :UInt64;
     blendedCorrection @9 :Float64;
+    directionalCorrection @10 :Float64;
+    directionalFit @11 :Float64;
+    buildUpWeight @12 :Float64;
+    pastPlan @13 :Float64;
   }
 
   struct TorqueTuning {

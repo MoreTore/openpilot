@@ -262,6 +262,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
 
     // Mazda steering configuration
     {"Mazda3CenteredFeedforward", {PERSISTENT, BOOL, "0"}},
+    {"Mazda3DirectionalFeedforward", {PERSISTENT, BOOL, "0"}},
     {"Mazda3CenteredFeedforwardDrive", {DONT_LOG, STRING}},
     {"TorqueInterceptorEnabled", {PERSISTENT, BOOL, "0"}},
     {"RadarInterceptorEnabled", {PERSISTENT, BOOL, "0"}},

@@ -16,7 +16,7 @@ def confirmation_question(request):
   verb = "Enable" if request.value == "On" else "Disable"
   if request.key == centered_feedforward_settings.KEY:
     if request.value == "On":
-      return "Enable experimental Mazda3 Centered Feedforward on the next drive? Closed-loop validation is incomplete."
+      return "Enable the revised Mazda3 build-up and let-down feedforward on the next drive? Closed-loop validation is incomplete."
     return "Return to the original Mazda3 steering tune on the next drive?"
   if request.key == curve_comparison.KEY:
     return f"{verb} blended curve comparison for future drives? The existing tune will keep steering. Only a local summary is saved."
