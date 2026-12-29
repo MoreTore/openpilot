@@ -373,6 +373,7 @@ class Car:
     FPCS = self.starpilot_card.update(
       CS, FPCS, self.sm, self.starpilot_toggles, preap_authorized=preap_authorized,
       ev6_aol_authorized=getattr(self.CI.CS, 'ev6_aol_authorized', False),
+      mazda_distance_setting=getattr(self.CI.CS, 'mazda_distance_setting', None),
     )
     return CS, RD, FPCS
 

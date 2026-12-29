@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from cereal import log
 from opendbc.car import structs
 from opendbc.car.chrysler.values import pacifica_hybrid_aol_requires_set_press
 from opendbc.car.hyundai.values import CAR as HYUNDAI_CAR, HyundaiFlags
@@ -32,6 +33,12 @@ from openpilot.starpilot.system.wheel_controls import (
 )
 
 HYUNDAI_MAIN_CRUISE_AOL_CONFIRM_TIMEOUT_FRAMES = 100
+MAZDA_DISTANCE_PERSONALITIES = {
+  1: log.LongitudinalPersonality.relaxed,     # FAR
+  2: log.LongitudinalPersonality.standard,    # MEDIUM_FAR
+  3: log.LongitudinalPersonality.aggressive,  # MEDIUM_CLOSE
+}
+MAZDA_DISTANCE_TRAFFIC = 4  # CLOSE
 AOL_NON_BLOCKING_IMMEDIATE_DISABLE_ALERTS = {
   f"speedTooLow/{ET.IMMEDIATE_DISABLE}",
 }
@@ -115,6 +122,7 @@ class StarPilotCard:
     self.pause_longitudinal = False
     self.switchback_mode_enabled = self.params_memory.get_bool("SwitchbackModeEnabled")
     self.traffic_mode_enabled = False
+    self.last_mazda_distance_setting = 0
     self._favorite_traffic_mode_counter = self.params_memory.get_int(FAVORITE_ACTION_TRAFFIC_MODE_COUNTER)
 
     self.gap_counter = 0
@@ -241,6 +249,29 @@ class StarPilotCard:
     if pending > 0 and sm["carControl"].longActive and pending % 2:
       self.traffic_mode_enabled = not self.traffic_mode_enabled
 
+  def _update_mazda_distance(self, setting: int, carState, sm, starpilot_toggles):
+    # Gen 2 reports the absolute MRCC selection on every frame.
+    enabled = self.CP.openpilotLongitudinalControl and starpilot_toggles.personality_profile_via_distance and not starpilot_toggles.safe_mode
+    if enabled and not carState.canValid:
+      return
+
+    if not enabled or not carState.cruiseState.available or setting == 0:
+      if self.last_mazda_distance_setting == MAZDA_DISTANCE_TRAFFIC:
+        self.traffic_mode_enabled = False
+      self.last_mazda_distance_setting = 0
+      return
+
+    if setting == self.last_mazda_distance_setting or not sm["carControl"].longActive:
+      return
+    if setting not in MAZDA_DISTANCE_PERSONALITIES and setting != MAZDA_DISTANCE_TRAFFIC:
+      return
+
+    # Traffic overrides the base personality. Leave that preference intact until a normal gap is selected.
+    self.last_mazda_distance_setting = setting
+    self.traffic_mode_enabled = setting == MAZDA_DISTANCE_TRAFFIC
+    if not self.traffic_mode_enabled:
+      self.params.put_nonblocking("LongitudinalPersonality", MAZDA_DISTANCE_PERSONALITIES[setting])
+
   def handle_experimental_mode(self, sm, starpilot_toggles):
     if getattr(starpilot_toggles, "safe_mode", False):
       return
@@ -258,9 +289,12 @@ class StarPilotCard:
     else:
       self.params.put_bool_nonblocking("ExperimentalMode", not sm["selfdriveState"].experimentalMode)
 
-  def update(self, carState, starpilotCarState, sm, starpilot_toggles, *, preap_authorized=False, ev6_aol_authorized=False):
+  def update(self, carState, starpilotCarState, sm, starpilot_toggles, *, preap_authorized=False, ev6_aol_authorized=False,
+             mazda_distance_setting: int | None = None):
     self.ev6_aol_authorized = ev6_aol_authorized
     self.switchback_mode_enabled = self.params_memory.get_bool("SwitchbackModeEnabled")
+    if mazda_distance_setting is not None:
+      self._update_mazda_distance(mazda_distance_setting, carState, sm, starpilot_toggles)
     self._handle_favorite_traffic_mode_action(sm)
 
     pulse_glide_cancel_override = (

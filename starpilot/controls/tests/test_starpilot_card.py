@@ -2,7 +2,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from cereal import car, custom, log
+from opendbc.can import CANPacker
+from opendbc.car import Bus
 from opendbc.car.chrysler.values import CAR as CHRYSLER_CAR
+from opendbc.car.mazda.carstate import CarState as MazdaCarState
+from opendbc.car.mazda.values import CAR as MAZDA_CAR, DBC as MAZDA_DBC, GEN2 as MAZDA_GEN2
 
 from openpilot.common.params import ParamKeyType
 from openpilot.starpilot.common.favorite_slots import (
@@ -34,6 +39,9 @@ class FakeParams:
 
   def put(self, key, value):
     self._store[key] = value
+
+  def put_nonblocking(self, key, value):
+    self.put(key, value)
 
   def get_int(self, key, default=0):
     return int(self._store.get(key, default))
@@ -293,6 +301,73 @@ def make_car_state(available=False, enabled=False, button_events=None, brake_pre
 
 def make_wrapped_button_event(button_type, pressed):
   return SimpleNamespace(type=SimpleNamespace(raw=int(button_type)), pressed=pressed)
+
+
+@pytest.mark.parametrize("model", sorted(MAZDA_GEN2))
+def test_mazda_gen2_distance_selects_absolute_profile(monkeypatch, tmp_path, model):
+  monkeypatch.setattr(spc, "Params", FakeParams)
+  monkeypatch.setattr(spc, "ERROR_LOGS_PATH", tmp_path)
+  cp = car.CarParams.new_message(brand="mazda", carFingerprint=model, flags=int(model.config.flags), openpilotLongitudinalControl=True)
+  fpcp = custom.StarPilotCarParams.new_message()
+  card = spc.StarPilotCard(cp, fpcp)
+  cs = MazdaCarState(cp, fpcp)
+  parsers = cs.get_can_parsers(cp)
+  packer = CANPacker(MAZDA_DBC[model][Bus.pt])
+  sm = make_sm()
+  toggles = make_toggles(personality_profile_via_distance=True, safe_mode=False)
+  cs.update(parsers, toggles)  # Register the messages used by the Mazda port.
+
+  def select(setting):
+    msg = packer.make_can_msg("CRUZE_STATE", 0, {"CRZ_STATE": 2, "DISTANCE_SETTING": setting})
+    parsers[Bus.pt].update([(10_000_000, [msg])])
+    state, output = cs.update(parsers, toggles)
+    state.canValid = True
+    assert not state.buttonEvents
+    result = card.update(state, output, sm, toggles, mazda_distance_setting=cs.mazda_distance_setting)
+    return card.params.get("LongitudinalPersonality"), result.trafficModeEnabled
+
+  personality = log.LongitudinalPersonality
+  assert select(2) == (None, False)
+  sm["carControl"].longActive = True
+  assert select(2) == (personality.standard, False)
+  assert select(4) == (personality.standard, True)
+  assert select(4) == (personality.standard, True)
+  assert select(1) == (personality.relaxed, False)
+  assert select(3) == (personality.aggressive, False)
+  card.params.put("LongitudinalPersonality", personality.relaxed)
+  assert select(3) == (personality.relaxed, False)  # A held setting must not undo a manual selection.
+  assert select(4) == (personality.relaxed, True)
+  for reserved in (5, 6, 7):
+    assert select(reserved) == (personality.relaxed, True)
+  assert select(0) == (personality.relaxed, False)
+  assert select(4) == (personality.relaxed, True)
+  toggles.safe_mode = True
+  assert select(4) == (personality.relaxed, False)
+
+
+@pytest.mark.parametrize("model", [MAZDA_CAR.MAZDA_CX5, MAZDA_CAR.MAZDA_3_2023])
+def test_other_mazda_generations_do_not_supply_absolute_distance(model):
+  cp = car.CarParams.new_message(brand="mazda", carFingerprint=model, flags=int(model.config.flags))
+  cs = MazdaCarState(cp, custom.StarPilotCarParams.new_message())
+  cs.update(cs.get_can_parsers(cp), make_toggles())
+  assert getattr(cs, "mazda_distance_setting", None) is None
+
+
+@pytest.mark.parametrize("gate", ["safe_mode", "button_remapped", "stock_longitudinal", "invalid_can", "cruise_unavailable"])
+def test_mazda_distance_ignores_ineligible_settings(monkeypatch, tmp_path, gate):
+  monkeypatch.setattr(spc, "Params", FakeParams)
+  monkeypatch.setattr(spc, "ERROR_LOGS_PATH", tmp_path)
+  cp = SimpleNamespace(brand="mazda", openpilotLongitudinalControl=gate != "stock_longitudinal")
+  card = spc.StarPilotCard(cp, SimpleNamespace(alternativeExperience=0))
+  state = make_car_state(available=gate != "cruise_unavailable")
+  state.canValid = gate != "invalid_can"
+  sm = make_sm()
+  sm["carControl"].longActive = True
+  toggles = make_toggles(personality_profile_via_distance=gate != "button_remapped", safe_mode=gate == "safe_mode")
+  for setting in (3, 4):
+    result = card.update(state, SimpleNamespace(distancePressed=False), sm, toggles, mazda_distance_setting=setting)
+    assert not result.trafficModeEnabled
+    assert card.params.get("LongitudinalPersonality") is None
 
 
 @pytest.mark.parametrize("fingerprint", tuple(spc.HYUNDAI_CAR))
