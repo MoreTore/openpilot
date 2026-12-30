@@ -168,6 +168,7 @@ def disarming_fault(events, CS, *, temporary_ui_process_failure: bool = False,
 
 class AolCardIntent:
   default_main_toggle = True
+  timed_buttons: tuple[int, ...] = (int(ButtonType.gapAdjustCruise),)
 
   def __init__(self, settings: AolSettings, *, explicit_latch: bool = False, lkas_button_supported: bool = True,
                independent_cruise_buttons: bool = False, preserve_unassigned_cancel: bool = False,
@@ -202,8 +203,8 @@ class AolCardIntent:
     self._calibration_rearm_required = False
     self._calibration_main = False
     self._calibration_engaged = False
-    self._timers = {int(ButtonType.gapAdjustCruise): 0}
-    self._held = {int(ButtonType.gapAdjustCruise): False}
+    self._timers = dict.fromkeys(self.timed_buttons, 0)
+    self._held = dict.fromkeys(self.timed_buttons, False)
     self._aux_cancel_tracker = ButtonTracker()
     self._aux_media_tracker = ButtonTracker()
 
@@ -220,14 +221,27 @@ class AolCardIntent:
       self.latch_clear_count += 1
       self.latch_clear_reason = reason
 
+  def _toggle_lateral(self) -> None:
+    self._record_latch_clear('configured_toggle')
+    self.allowed_latch = not self.allowed_latch
+    if self.allowed_latch:
+      self.pause_lateral = False
+    else:
+      self._withdraw_full_engagement()
+
+  def _perform_timed(self, button: int, slot: int) -> None:
+    if button == int(ButtonType.cancel):
+      action = self.settings.cancel_actions[slot]
+      if action == AOL_TOGGLE and self.settings.enabled:
+        self._toggle_lateral()
+        return
+    else:
+      action = self.settings.distance_actions[slot]
+    self._perform(action)
+
   def _perform(self, action: int) -> None:
     if action == AOL_TOGGLE and self.settings.enabled and not self.explicit_latch:
-      self._record_latch_clear('configured_toggle')
-      self.allowed_latch = not self.allowed_latch
-      if not self.allowed_latch:
-        self._withdraw_full_engagement()
-      if self.allowed_latch:
-        self.pause_lateral = False
+      self._toggle_lateral()
     elif action == PAUSE_LATERAL:
       self.pause_lateral = not self.pause_lateral
       if self.pause_lateral:
@@ -345,6 +359,9 @@ class AolCardIntent:
       self._record_latch_clear('cruise_unavailable')
       self.allowed_latch = False
 
+    # A timed Cancel gesture cannot span a disarm or re-arm on the fault frame.
+    if int(ButtonType.cancel) in self._held and (self._fault_inhibit or CS.accFaulted or native_rejection_ns or not CS.cruiseState.available):
+      consumed_buttons = consumed_buttons | {int(ButtonType.cancel)}
     for button in consumed_buttons:
       if button in self._held:
         self._held[button] = False
@@ -376,7 +393,7 @@ class AolCardIntent:
               button not in consumed_buttons and self.settings.enabled and not CS.accFaulted and not self._fault_inhibit):
             self._perform(self.lkas_action)
           self._lkas_held = bool(event.pressed)
-        elif button == int(ButtonType.cancel) and event.pressed:
+        elif button == int(ButtonType.cancel) and button not in self._held and event.pressed:
           cancel_pressed = True
       gesture_held = ((self._main_held and main_toggle and
                        (not independent_buttons or int(ButtonType.mainCruise) not in consumed_buttons)) or
@@ -418,7 +435,7 @@ class AolCardIntent:
       button = int(event.type.raw)
       if button in consumed_buttons:
         continue
-      if self.explicit_latch and button in (int(ButtonType.cancel), int(ButtonType.lkas), int(ButtonType.mainCruise)):
+      if self.explicit_latch and button not in self._held:
         continue
       if button == int(ButtonType.gapAdjustCruise) and not self._distance_neutral_seen:
         continue
@@ -432,19 +449,17 @@ class AolCardIntent:
           self._timers[button] = 0
         else:
           ticks = self._timers[button]
-          actions = self.settings.distance_actions if button == int(ButtonType.gapAdjustCruise) else self.settings.cancel_actions
           if 0 < ticks < CRUISE_LONG_PRESS:
-            self._perform(actions[0])
+            self._perform_timed(button, 0)
           self._held[button] = False
           self._timers[button] = 0
     for button, held in self._held.items():
       if held:
         self._timers[button] += 1
-        actions = self.settings.distance_actions if button == int(ButtonType.gapAdjustCruise) else self.settings.cancel_actions
         if self._timers[button] == CRUISE_LONG_PRESS:
-          self._perform(actions[1])
+          self._perform_timed(button, 1)
         elif self._timers[button] == CRUISE_LONG_PRESS * 5:
-          self._perform(actions[2])
+          self._perform_timed(button, 2)
 
   def observe_calibration(self, CS, *, events=None, standard_enabled: bool = False) -> None:
     if self.explicit_latch:

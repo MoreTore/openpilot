@@ -747,12 +747,12 @@ class Car:
           restricted=(honda_eps_pending or getattr(self.aol_transport_feedback, 'ordinary_warning_qualified', False) or
             ford_initial_wait and not self.sm['aolAxisState'].desiredLateral or
             restrict(self.CP, CS) or
-            ((angle_aol or ford_aol or mazda_aol or preap_aol or rivian_aol) and self.aol_card_intent.pause_lateral) or
+            ((angle_aol or ford_aol or mazda_aol or preap_aol or rivian_aol or volkswagen_aol) and self.aol_card_intent.pause_lateral) or
             (angle_aol and self.aol_settings is not None and CS.brakePressed and
              not CS.standstill and CS.vEgo < self.aol_settings.pause_brake_mps) or
             ford_brake_pause_active(self.CP, CS, self.aol_settings) or
-            (volkswagen_aol and (self.aol_card_intent.pause_lateral or
-            (CS.brakePressed and (not CS.standstill) and (CS.vEgo < self.aol_card_intent.settings.pause_brake_mps))))),
+            ((volkswagen_aol or (mazda_aol and self.aol_card_intent.settings.pause_brake_mps > 0)) and
+             CS.brakePressed and not CS.standstill and CS.vEgo < self.aol_card_intent.settings.pause_brake_mps)),
           now_ns=now_ns,
           pending_since_ns=getattr(self, '_angle_aol_pending_since_ns', 0),
           **preap_observation,

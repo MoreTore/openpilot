@@ -264,10 +264,11 @@ def test_actual_card_physical_pause_resume_and_source_loss(loss, monkeypatch):
     for _ in range(2):
       step(cancel=True)
     for _ in range(120):
-      step()
-    assert not card.aol_card_intent.allowed_latch
+      state = step()
+    assert state.canValid and state.cruiseState.available and card.aol_card_intent.allowed_latch
     for _ in range(20):
       step(main=False)
+      assert not card.aol_card_intent.allowed_latch
     for _ in range(30):
       step()
     assert card.aol_card_intent.allowed_latch and not card.aol_card_intent.pause_lateral

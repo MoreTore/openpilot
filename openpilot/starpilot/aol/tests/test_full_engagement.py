@@ -36,7 +36,7 @@ def observe(owner, cs, stamp, *, enabled=True, active=True, valid=True, fault=Fa
 @pytest.mark.parametrize('factory', [
   lambda: AolCardIntent(SETTINGS, explicit_latch=True),
   lambda: FordCardIntent(CP, SETTINGS), lambda: GmAolCardIntent(SETTINGS),
-  lambda: HondaStockCardIntent(CP, SETTINGS), lambda: MazdaStockCardIntent(CP, SETTINGS),
+  lambda: HondaStockCardIntent(CP, SETTINGS),
   lambda: ClassicLongCardIntent(CP, SETTINGS), lambda: ClassicSccCardIntent(CP, SETTINGS),
   lambda: ForteCardIntent(CP, SETTINGS), lambda: ToyotaCardIntent(SETTINGS),
   lambda: TeslaScreenCardIntent(CP, SETTINGS),
@@ -53,6 +53,19 @@ def test_full_engagement_arms_each_intent_owner_and_brake_does_not_clear_it(fact
   observe(owner, cs, 4, enabled=False, active=False)
   assert owner.output(cs)[0]
   assert not owner.pause_longitudinal
+
+
+def test_mazda_acc_transitions_cannot_change_the_main_request_or_driver_pause():
+  owner, cs = MazdaStockCardIntent(CP, SETTINGS), state()
+  owner.update(cs, now_ns=1)
+  assert owner.output(cs) == (True, False, False)
+  owner.pause_lateral = True
+  for tick, enabled in enumerate((False, True, False), 2):
+    cs.cruiseState.enabled = enabled
+    cs.brakePressed = tick == 4
+    owner.update(cs, now_ns=tick)
+    observe(owner, cs, tick, enabled=enabled, active=enabled)
+    assert owner.output(cs) == (True, True, False)
 
 
 def test_startup_or_replayed_enabled_packet_is_not_an_engagement():

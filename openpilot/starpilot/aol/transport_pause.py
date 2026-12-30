@@ -193,7 +193,14 @@ class TransportPauseFeedback:
       (volkswagen_brake or physical_cancel(cs, cp) or volkswagen_cancel or
        0 < self.longitudinal_cancel_ns <= now_ns <= self.longitudinal_cancel_ns + SAFETY_MAX_AGE_NS or
        not axis.desiredLongitudinal and not axis.longitudinalActive))
-    early_long = gm or cp.brand == 'hyundai' and early_native_long_withdrawal_supported(cp) or ev9 or ford_withdrawal or ford_long or volkswagen_withdrawal
+    from opendbc.car.mazda.stock_aol import qualified as mazda_qualified
+    # Mazda can report ACC off before the brake sample, with a combined request still in flight.
+    mazda_withdrawal = bool(cp.brand == 'mazda' and cp.openpilotLongitudinalControl and cs.cruiseState.available and
+      (cs.brakePressed or not cs.cruiseState.enabled) and not cs.gasPressed and not cs.regenBraking and not cs.doorOpen and
+      not cs.seatbeltUnlatched and not cs.vehicleSensorsInvalid and cs.gearShifter == structs.CarState.GearShifter.drive and
+      mazda_qualified(cp, marked_only=True))
+    early_long = (gm or cp.brand == 'hyundai' and early_native_long_withdrawal_supported(cp) or ev9 or
+                  ford_withdrawal or ford_long or volkswagen_withdrawal or mazda_withdrawal)
     from openpilot.starpilot.car.gm.aol import f1_conventional_lateral_owner, gm_physical_pedal_withdrawal
     gm_pedal = gm_physical_pedal_withdrawal(cp, cs) and not f1_conventional_lateral_owner(cp)
     classic_brake = classic_brake_withdrawal(cp, cs)
@@ -225,6 +232,8 @@ class TransportPauseFeedback:
       now_ns - int(sm.logMonoTime['onroadEvents']) > 1_500_000_000 or
       any(event.immediateDisable or event.softDisable or
           event.userDisable and not (ev9_main_off and event.name == log.OnroadEvent.EventName.wrongCarMode or
+            mazda_withdrawal and (cs.brakePressed and event.name == log.OnroadEvent.EventName.pedalPressed or
+                                  not cs.cruiseState.enabled and event.name == log.OnroadEvent.EventName.pcmDisable) or
             (gm_pedal or classic_brake or volkswagen_brake and volkswagen_withdrawal or released_volkswagen_brake) and
             event.name == log.OnroadEvent.EventName.pedalPressed or
             volkswagen_withdrawal and event.name in (log.OnroadEvent.EventName.buttonCancel, log.OnroadEvent.EventName.pcmDisable) or
@@ -245,7 +254,7 @@ class TransportPauseFeedback:
       (ford_cancel_event or ford_cancel_receipt) and
       0 < int(sm.logMonoTime['pandaStates']) <= now_ns and
       now_ns - int(sm.logMonoTime['pandaStates']) <= SAFETY_MAX_AGE_NS)
-    brake_health = bool(((ford_withdrawal or classic_brake) and cs.brakePressed or volkswagen_withdrawal or
+    brake_health = bool(((ford_withdrawal or classic_brake) and cs.brakePressed or mazda_withdrawal or volkswagen_withdrawal or
       ford_cancel_health) and (not cs.gasPressed or volkswagen_withdrawal) and
       native is not None and native.sourcePandaStatesMonoTime > 0 and
       native.sourcePandaStatesMonoTime < int(sm.logMonoTime['pandaStates']) and

@@ -19,6 +19,10 @@ def test_ordinary_engagement_brake_actual_family_callers(identity, monkeypatch):
   _exercise_actual_family_callers(identity, monkeypatch)
 
 
+def test_configured_brake_pause_resumes_without_cycling_main(monkeypatch, armed_intent_decoder):
+  _exercise_actual_family_callers(CAR.MAZDA_CX5, monkeypatch, scenario='brake_pause', armed_intent=armed_intent_decoder)
+
+
 @pytest.mark.parametrize('identity', (CAR.MAZDA_CX5, CAR.MAZDA_CX5_2022, CAR.MAZDA_CX9_2021))
 def test_unassigned_cancel_retains_lateral_main_off_revokes_actual_callers(identity, monkeypatch):
   _exercise_actual_family_callers(identity, monkeypatch, scenario='cancel', cancel_action=0)
@@ -109,8 +113,11 @@ def _exercise_actual_family_callers(identity, monkeypatch, *, scenario='brake', 
     belt_off = [False]
     try:
       sd, controls, drive = case._authority_callers(False, cp=card.CP.as_reader().as_builder(), genuine_events=True)
-      if scenario in ('cancel', 'long_cancel', 'mapped_cancel', 'temporary', 'startup', 'startup_stopped'):
+      if scenario.startswith('startup') or scenario in ('cancel', 'long_cancel', 'mapped_cancel', 'temporary', 'brake_pause'):
         from openpilot.starpilot.aol.intent import read_settings
+        if scenario == 'brake_pause':
+          saved.put('AolBrakePauseSpeedMps', 25., block=True)
+          card.aol_card_intent.settings = read_settings(saved)
         sd.aol_settings = read_settings(saved)
         assert sd.aol_settings.cancel_actions == (cancel_action, 0, 0)
         assert card.aol_card_intent.settings == sd.aol_settings
@@ -262,19 +269,14 @@ def _exercise_actual_family_callers(identity, monkeypatch, *, scenario='brake', 
         return state, axis, host_state, command
 
       for _ in range(120):
-        state, axis, host_state, command = step(speed_kph=0. if scenario == 'startup_stopped' else 80.)
+        # Exercise both a car that starts with MAIN on and a fresh engagement from MAIN off.
+        state, axis, host_state, command = step(main=scenario.startswith('startup'), speed_kph=0. if scenario == 'startup_stopped' else 80.)
         if scenario == 'startup_stopped':
           assert not command.latActive and not command.longActive and safety.aol_get_permission_mask() == 0
       if scenario == 'startup_stopped':
         for _ in range(30):
           state, axis, host_state, command = step()
-      if scenario == 'startup_managed':
-        state, axis, host_state, command = step()
-        assert state.canValid and state.cruiseState.available and not state.cruiseState.enabled
-        assert not card.aol_card_intent.allowed_latch and not command.latActive and not command.longActive
-        assert safety.aol_get_permission_mask() == 0 and not safety.get_controls_allowed()
-        return
-      if scenario in ('startup', 'startup_stopped'):
+      if scenario.startswith('startup'):
         state, axis, host_state, command = step()
         assert state.canValid and state.cruiseState.available and not state.cruiseState.enabled
         assert card.aol_card_intent.allowed_latch, 'MAIN already ON at boot never armed Mazda lateral intent'
@@ -284,7 +286,7 @@ def _exercise_actual_family_callers(identity, monkeypatch, *, scenario='brake', 
           step(cancel=True)
         for off_tick in range(120):
           state, axis, host_state, command = step()
-          assert not card.aol_card_intent.allowed_latch and not command.latActive
+          assert card.aol_card_intent.pause_lateral and not axis.desiredLateral and not command.latActive
           for frame in received['sendcan'].sendcan:
             if frame.address == 0x243 and frame.src == 0:
               assert (((frame.dat[0] & 15) << 8) | frame.dat[1]) - 2048 == 0
@@ -393,7 +395,7 @@ def _exercise_actual_family_callers(identity, monkeypatch, *, scenario='brake', 
           assert card.aol_card_intent.allowed_latch and card.aol_card_intent.pause_longitudinal
           assert axis.lateralActive and command.latActive and not command.longActive
         else:
-          assert not card.aol_card_intent.allowed_latch, 'Mapped toggle Cancel rearmed instead of switching Mazda AOL off'
+          assert card.aol_card_intent.pause_lateral and not axis.desiredLateral
           assert not axis.lateralActive and not command.latActive
           for _ in range(5):
             step(cancel=True)
@@ -450,7 +452,8 @@ def _exercise_actual_family_callers(identity, monkeypatch, *, scenario='brake', 
           assert not card.aol_card_intent.allowed_latch
           for _ in range(30):
             state, axis, host_state, command = step()
-            assert not card.aol_card_intent.allowed_latch and not command.latActive
+            # The car can still report MAIN, but a revoked native grant must stay revoked.
+            assert not axis.lateralActive and not command.latActive and safety.aol_get_permission_mask() == 0
           return
         for _ in range(30):
           state, axis, host_state, command = step()
@@ -459,6 +462,17 @@ def _exercise_actual_family_callers(identity, monkeypatch, *, scenario='brake', 
         for _ in range(5):
           state, axis, host_state, command = step(main=False)
           assert not card.aol_card_intent.allowed_latch and not command.latActive
+        return
+      if scenario == 'brake_pause':
+        for _ in range(50):  # Longer than the 200 ms native acknowledgment timeout.
+          state, axis, _, command = step(brake=True)
+          assert state.cruiseState.available and not state.cruiseState.enabled
+          assert card.aol_card_intent.allowed_latch
+          assert not axis.desiredLateral and not command.latActive and not command.longActive
+        for _ in range(5):
+          state, axis, _, command = step()
+        assert axis.lateralActive and command.latActive and not command.longActive
+        assert safety.aol_get_permission_mask() == 1
         return
       nonzero = False
       for _ in range(30):
@@ -495,7 +509,7 @@ def test_main_already_on_startup_actual_callers(identity, monkeypatch, armed_int
 
 
 @pytest.mark.parametrize('identity', (CAR.MAZDA_CX5, CAR.MAZDA_CX5_2022, CAR.MAZDA_CX9_2021))
-def test_main_on_startup_respects_button_managed_aol(identity, monkeypatch, armed_intent_decoder):
+def test_main_on_startup_ignores_legacy_main_and_lkas_mappings(identity, monkeypatch, armed_intent_decoder):
   _exercise_actual_family_callers(identity, monkeypatch, scenario='startup_managed', armed_intent=armed_intent_decoder)
 
 
